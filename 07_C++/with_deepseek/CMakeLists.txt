@@ -6,6 +6,9 @@ project(MyCVProject LANGUAGES CXX CUDA)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# include 폴더를 절대 경로로 잡아줌
+include_directories(${CMAKE_SOURCE_DIR}/include)
+
 # 필수 라이브러리 찾기
 find_package(OpenCV REQUIRED)
 
@@ -36,7 +39,6 @@ else()
 
     # 헤더 파일 경로
     include_directories(${CUDA_INCLUDE_DIRS})
-    include_directories(${include}) # 내 헤더 폴더
 
     set(SOURCES
         src/main.cpp
