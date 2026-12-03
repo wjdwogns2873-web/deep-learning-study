@@ -28,7 +28,11 @@ else()
     message(STATUS "Linux detected. Including TensorRT and CUDA.")
 
     find_package(CUDA REQUIRED)
-    find_package(TensorRT REQUIRED)
+    # find_package(TensorRT REQUIRED)
+
+    # TensorRT 헤더와 라이브러리 경로 수동 지정 (코랩 기준)
+    include_directories(/usr/include/x86_64-linux-gnu)
+    link_directories(/usr/lib/x86_64-linux-gnu)
 
     # 헤더 파일 경로
     include_directories(${CUDA_INCLUDE_DIRS})
