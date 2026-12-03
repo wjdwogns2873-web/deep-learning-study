@@ -5,16 +5,52 @@
 #include <chrono>
 #include <cstdlib>
 #include <algorithm>
+#include <cstring>
+#include <mutex>
+#include <thread>
+#include <atomic>
+#include <condition_variable>
 
-size_t g_allocCount = 0; // new가 호출된 총 횟수
-size_t g_currentBytes = 0; // 현재 사용 중인 힙 메모리 크기
-size_t g_peakBytes = 0; // 실행 중 찍었던 최대 힙 메모리
+std::atomic<size_t> g_allocCount = 0; // new가 호출된 총 횟수
+std::atomic<size_t> g_currentBytes = 0; // 현재 사용 중인 힙 메모리 크기
+std::atomic<size_t> g_peakBytes = 0; // 실행 중 찍었던 최대 힙 메모리
+
+// size_t g_allocCount = 0;
+// size_t g_currentBytes = 0;
+// size_t g_peakBytes = 0;
 
 void* operator new(size_t size) {
     g_allocCount++;
     g_currentBytes += size;
-    if (g_currentBytes > g_peakBytes) {
-        g_peakBytes = g_currentBytes;
+
+    size_t current = g_currentBytes.load();
+    size_t peak = g_peakBytes.load();
+
+    // size_t current = g_currentBytes;
+    // size_t peak = g_peakBytes;
+
+    if (current > peak) {
+        // g_peakBytes = g_currentBytes;
+        g_peakBytes.store(g_currentBytes.load());
+    }
+    void* ptr = std::malloc(size);
+    if (!ptr) throw std::bad_alloc();
+    return ptr;
+}
+
+void* operator new[](size_t size) {
+    g_allocCount++;
+    g_currentBytes += size;
+
+    size_t current = g_currentBytes.load();
+    size_t peak = g_peakBytes.load();
+
+    // size_t current = g_currentBytes;
+    // size_t peak = g_peakBytes;
+
+    if (current > peak) {
+        // g_peakBytes = g_currentBytes;
+        g_peakBytes.store(g_currentBytes.load());
     }
     void* ptr = std::malloc(size);
     if (!ptr) throw std::bad_alloc();
@@ -25,7 +61,16 @@ void operator delete(void* ptr) noexcept {
     std::free(ptr);
 }
 
+void operator delete[](void* ptr) noexcept {
+    std::free(ptr);
+}
+
 void operator delete(void* ptr, size_t size) noexcept {
+    g_currentBytes -= size;
+    std::free(ptr);
+}
+
+void operator delete[](void* ptr, size_t size) noexcept {
     g_currentBytes -= size;
     std::free(ptr);
 }
@@ -58,6 +103,9 @@ class SimpleObjectPool {
 private:
     std::vector<std::unique_ptr<ImageBuffer>> storage_; // 실제 객체들의 소유권 보관소
     std::queue<ImageBuffer*> available_; // 현재 빌려줄 수 있는 객체 목록
+    std::mutex mtx_;
+    std::mutex log_mtx_;
+    std::condition_variable cv_;
 public:
     // 생성자: 프로그램 시작시 poolSize만큼 미리 한 번만 할당해 둡니다.
     explicit SimpleObjectPool(size_t poolSize) {
@@ -71,78 +119,103 @@ public:
 
     // 객체를 빌려주는 함수
     std::shared_ptr<ImageBuffer> acquire() {
-        if (available_.empty()) {
-            return nullptr;
-        }
+        ImageBuffer* rawPtr;
+        {
+            std::unique_lock<std::mutex> lock(mtx_);
+            // std::scoped_lock lock(mtx_, log_mtx_);
 
-        ImageBuffer* rawPtr = available_.front();
-        available_.pop();
+            // if (available_.empty()) {
+            //     std::cout << "nullptr\n";
+            //     return nullptr;
+            // }
+            cv_.wait(lock, [this] { return !available_.empty(); });
+
+
+            rawPtr = available_.front();
+            available_.pop();
+        } // shared_ptr 생성은 락 없이.
+
+        // 로그를 찍을 때만 log_mtx_를 잡음
+        {
+            std::lock_guard<std::mutex> logLock(log_mtx_);
+            // std::cout << "[Acquire] obj: " << rawPtr << "\n";
+        }
 
         // 이 shared_ptr을 쓰는 곳이 모두 사라져 참조 카운트가 0이 되면, 
         // delete를 호출하는 대신 이 람다 함수가 실행되어 다시 available_ 큐에 반납됩니다.
-        return std::shared_ptr<ImageBuffer>(rawPtr, [this](ImageBuffer* returndtr) {
-            available_.push(returndtr);
+        auto sp = std::shared_ptr<ImageBuffer>(rawPtr, [this](ImageBuffer* returnedPtr) {
+            {
+                // 반납할 때도 락을 걸어야 한다. 다른 스레드가 동시에 push할 수 있으니까.
+                std::lock_guard<std::mutex> returnLock(mtx_);
+                available_.push(returnedPtr);
+            }
+            cv_.notify_one();
+
+            // 반납 로그
+            {
+                std::lock_guard<std::mutex> logLock(log_mtx_);
+                // std::cout << "[Return] obj: " << returnedPtr << "\n";
+            }
         });
+
+        return sp; // 이때 temp가 소멸되면서 커스텀 삭제자 호출 -> mtx_를 또 잡으려다 데드락 발생
     }
 };
 
-int main() {
-    const int kTotalFrames = 1000;
+template <typename T>
+void doNotOptimize(T const& value) {
+    asm volatile("" : : "r,m"(value) : "memory");
+}
 
-    volatile float dummySink = 0.0f; // 컴파일러가 루프 안의 연산을 통째로 날려버리지(최적화) 못하게 막는 장치
-
-    // 실험 A: 오브젝트 풀 없이 매 프레임 동적 할당 (new and delete)
-    resetMemoryStats();
-    auto startA = std::chrono::high_resolution_clock::now();
-
-    for (int i = 0; i < kTotalFrames; ++i) {
-        // 매 프레임마다 4.91mb 생성 -> 작업 -> 스코프 벗어나며 소멸
-        auto frame = std::make_shared<ImageBuffer>();
-
-        // 1,228,800개의 모든 float 칸에 실제로 값을 채움
-        std::fill(frame->data, frame->data + ImageBuffer::kElements, static_cast<float>(i));
-
-        // 컴파일러에게 "이 배열의 마지막 값을 내가 진짜 쓰고 있다"라고 강제로 인식시킴
-        dummySink = frame->data[ImageBuffer::kElements - 1];
-        // frame->data[0] = static_cast<float>(i); // 메모리 쓰기 작업 시뮬레이션
-    }
-
-    auto endA = std::chrono::high_resolution_clock::now();
-    double msA = std::chrono::duration<double, std::milli>(endA - startA).count();
-
-    std::cout << "=== [실험 A] 매 프레임 동적 할당 (1000 프레임) ===" << std::endl;
-    std::cout << "총 힙 할당(new) 횟수: " << g_allocCount << " 회" << std::endl;
-    std::cout << "최대 힙 사용량(Peak): " << g_peakBytes / (1024.0 * 1024.0) << "MB" << std::endl;
-    std::cout << "총 소요 시간: " << msA << "ms\n" << std::endl;
-
-    // 실험 B: 오브젝트 풀 사용 (미리 4개 만들어두고 1000번 재사용)
-    resetMemoryStats();
-    SimpleObjectPool pool(4);
-    size_t initAllocCount = g_allocCount; // 초기 세팅에 쓰인 할당 횟수 기록
-
-    auto startB = std::chrono::high_resolution_clock::now();
-
-    for (int i = 0; i < kTotalFrames; ++i) {
-        // 풀에서 빌려옴 -> 작업 -> 스코프 벗어나면 커스텀 삭제자로 인해 풀에 자동 반납
+void acquire_and_1000_test(SimpleObjectPool& pool) {
+    // resetMemoryStats();
+    for (int i = 0; i < 10000; ++i) {
         auto frame = pool.acquire();
-        if (frame) {
-            // 이미 확보된 4개의 메모리 방에 덮어쓰기만 실행
-            std::fill(frame->data, frame->data + ImageBuffer::kElements, static_cast<float>(i));
-            dummySink = frame->data[ImageBuffer::kElements - 1];
 
-            // frame->data[0] = static_cast<float>(i);
+        if (frame) {
+            std::memset(frame->data, 0, ImageBuffer::kElements * sizeof(float));
+            // std::memset(frame->data, 0, 4);
         }
     }
+}
 
-    auto endB = std::chrono::high_resolution_clock::now();
-    double msB = std::chrono::duration<double, std::milli>(endB - startB).count();
+int main() {
+    resetMemoryStats();
+    SimpleObjectPool pool(4);
 
-    std::cout << "=== [실험 B] 오브젝트 풀 재사용 (풀 크기 4개, 1000 프레임) ===" << std::endl;
-    std::cout << "초기 풀 생성 할당 횟수: " << initAllocCount << " 회" << std::endl;
-    std::cout << "1,000프레임 루프 중 추가 할당(new) 횟수: " << (g_allocCount - initAllocCount) << " 회" << std::endl;
-    std::cout << "최대 힙 사용량(Peak): " << g_peakBytes / (1024.0 * 1024.0) << " MB" << std::endl;
-    std::cout << "총 소요 시간: " << msB << " ms" << std::endl;
+    auto start = std::chrono::high_resolution_clock::now();
+    std::thread threadA(acquire_and_1000_test, std::ref(pool));
+    // auto endA = std::chrono::high_resolution_clock::now();
+    // double msA = std::chrono::duration<double, std::milli>(endA - startA).count();
+
+    // std::cout << "실험 A 할당 횟수: " << g_allocCount << "회\n";
+    // std::cout << "실험 A Peak memory: " << g_peakBytes / (1024.0 * 1024.0) << "MB\n";
+    // std::cout << "총 소요 시간: " << msA << "ms\n";
+
+    // auto startB = std::chrono::high_resolution_clock::now();
+    std::thread threadB(acquire_and_1000_test, std::ref(pool));
+    std::thread threadC(acquire_and_1000_test, std::ref(pool));
+    std::thread threadD(acquire_and_1000_test, std::ref(pool));
+    std::thread threadE(acquire_and_1000_test, std::ref(pool));
+    // auto endB = std::chrono::high_resolution_clock::now();
+    // double msB = std::chrono::duration<double, std::milli>(endB - startB).count();
+
+    // std::cout << "실험 B 할당 횟수: " << g_allocCount << "회\n";
+    // std::cout << "실험 B Peak memory: " << g_peakBytes / (1024.0 * 1024.0) << "MB\n";
+    // std::cout << "총 소요 시간: " << msB << "ms\n";
+
+    threadA.join();
+    threadB.join();
+    threadC.join();
+    threadD.join();
+    threadE.join();
+
+
+    std::cout << "실험 끝 할당 횟수: " << g_allocCount << "회\n";
+
+    auto end = std::chrono::high_resolution_clock::now();
+    double ms = std::chrono::duration<double, std::milli>(end - start).count();
+    std::cout << "총 소요 시간: " << ms << "ms\n";
 
     return 0;
-
 }

@@ -1,0 +1,84 @@
+#include "TensorRTBuffer.h"
+#include "Preprocessor.h"
+#include "Postprocessor.h"
+#include "YoloTRT.h"
+#include "ThreadSafeQueue.h"
+#include "LockFreeRingBuffer.h"
+#include <opencv2/opencv.hpp>
+#include <iostream>
+#include <chrono>
+#include <vector>
+#include <thread>
+#include <atomic>
+#include <mutex>
+#include <condition_variable>
+#include <queue>
+
+LockFreeRingBuffer<cv::Mat, 10> g_frameQueue; // 10개짜리 링 버퍼
+std::atomic<bool> g_isFinished(false);
+std::atomic<int> g_totalFrames(0);
+
+void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
+    auto context = trt.createContext();
+    cudaStream_t stream = trt.createStream();
+
+    cv::Mat src;
+    while (true) {
+        if (g_frameQueue.pop(src)) {
+            float scale; int padW, padH;
+            cv::Mat letterboxed = Preprocessor::letterbox(src, 640, 640, scale, padW, padH);
+            auto inputBuf = inputPool.acquire();
+            auto outputBuf = outputPool.acquire();
+            Preprocessor::copyToGpu(letterboxed, *inputBuf, stream);
+            trt.infer(*context, *inputBuf, *outputBuf, stream);
+            std::vector<float> cpuOutput((4 + 80) * 8400);
+            cudaMemcpyAsync(cpuOutput.data(), outputBuf->getData(), cpuOutput.size() * sizeof(float), cudaMemcpyDeviceToHost, stream);
+            cudaStreamSynchronize(stream);
+            auto detections = Postprocessor::process(cpuOutput.data(), 80, 0.25f, 0.45f, scale, padW, padH, src.cols, src.rows);
+            g_totalFrames.fetch_add(1);
+        } else {
+            if (g_isFinished.load()) break;
+            std::this_thread::yield(); // lock-free는 기다릴 때 yield 필수
+        }
+    }
+    trt.destroyStream(stream);
+}
+
+int main() {
+    int w = 640, h = 640;
+    int numClasses = 80;
+
+    YoloTRT trt("yolov8n.trtexec.engine", w, h);
+
+    size_t inputSize = w * h * 3 * sizeof(float);
+    size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
+
+    BufferPool inputPool(6, inputSize);
+    BufferPool outputPool(6, outputSize);
+
+    std::thread consumerThread(consumer, std::ref(trt), std::ref(inputPool), std::ref(outputPool));
+
+    // producer
+    cv::VideoCapture cap("sample.mp4");
+    cv::Mat frame;
+    int frameCount = 0;
+    int maxFrames = 300;
+
+    auto start = std::chrono::high_resolution_clock::now();
+    while (cap.read(frame) && frameCount < maxFrames) {
+        while (!g_frameQueue.push(frame.clone())) {
+            std::this_thread::yield(); // 꽉 찼으면 양보
+        }
+        frameCount++;
+    }
+
+    g_isFinished = true;
+    consumerThread.join();
+    
+    auto end = std::chrono::high_resolution_clock::now();
+    double ms = std::chrono::duration<double, std::milli>(end - start).count();
+    std::cout << "총 처리 프레임: " << g_totalFrames.load() << ", 총 소요 시간: " << ms << "ms, 평균 FPS: "
+              << (g_totalFrames.load() / (ms / 1000.0)) << "FPS\n";
+
+    return 0;
+}
