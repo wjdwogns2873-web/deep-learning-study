@@ -57,7 +57,7 @@ int main() {
     int w = 640, h = 640;
     int numClasses = 80;
 
-    YoloTRT trt("yolov8n.trtexec.engine", w, h);
+    YoloTRT trt("/content/drive/MyDrive/tools/yolov8n.trtexec.engine", w, h);
 
     size_t inputSize = w * h * 3 * sizeof(float);
     size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
@@ -68,7 +68,7 @@ int main() {
     std::thread consumerThread(consumer, std::ref(trt), std::ref(inputPool), std::ref(outputPool));
 
     // producer
-    cv::VideoCapture cap("sample.mp4");
+    cv::VideoCapture cap("/content/drive/MyDrive/tools/sample.mp4");
     cv::Mat frame;
     int frameCount = 0;
     int maxFrames = 300;
