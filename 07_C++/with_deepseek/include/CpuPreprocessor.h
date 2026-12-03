@@ -8,7 +8,7 @@ public:
         int srcW = src.cols; // 1280
         int srcH = src.rows; // 640
 
-        int scale = std::min(static_cast<float>(targetW) / srcW, static_cast<float>(targetH) / srcH); // 0.5
+        float scale = std::min(static_cast<float>(targetW) / srcW, static_cast<float>(targetH) / srcH); // 0.5
         int newW = static_cast<int>(srcW * scale); // 640
         int newH = static_cast<int>(srcH * scale); // 320
 
