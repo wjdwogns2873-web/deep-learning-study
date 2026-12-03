@@ -35,7 +35,7 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
 
             auto inputBuf = inputPool.acquire();
             auto outputBuf = outputPool.acquire();
-            Preprocessor::copyToGpu(letterboxed, *inputBuf, stream);
+            Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
             trt.infer(*context, *inputBuf, *outputBuf, stream);
             std::vector<float> cpuOutput((4 + 80) * 8400);
             cudaMemcpyAsync(cpuOutput.data(), outputBuf->getData(), cpuOutput.size() * sizeof(float), cudaMemcpyDeviceToHost, stream);
