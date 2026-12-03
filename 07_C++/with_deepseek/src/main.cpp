@@ -28,7 +28,7 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
     cv::Mat src;
     while (true) {
         if (g_frameQueue.pop(src)) {
-            PreprocessResult pre = preprocessor->process(src, 640, 640)
+            PreprocessResult pre = preprocessor->process(src, 640, 640);
 
             // float scale; int padW, padH;
             // cv::Mat letterboxed = Preprocessor::letterbox(src, 640, 640, scale, padW, padH);
