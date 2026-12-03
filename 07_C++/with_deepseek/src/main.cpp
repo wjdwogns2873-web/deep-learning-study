@@ -1,10 +1,10 @@
-#include "include/TensorRTBuffer.h"
-#include "include/Preprocessor.h"
-#include "include/Postprocessor.h"
-#include "include/YoloTRT.h"
-#include "include/ThreadSafeQueue.h"
-#include "include/LockFreeRingBuffer.h"
-#include "include/CpuPreprocessor.h"
+#include "TensorRTBuffer.h"
+#include "Preprocessor.h"
+#include "Postprocessor.h"
+#include "YoloTRT.h"
+#include "ThreadSafeQueue.h"
+#include "LockFreeRingBuffer.h"
+#include "CpuPreprocessor.h"
 #include <opencv2/opencv.hpp>
 #include <iostream>
 #include <chrono>
