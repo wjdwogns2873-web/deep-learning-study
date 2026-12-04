@@ -30,7 +30,7 @@ __global__ void letterboxKernel(
 }
 
 GpuPreprocessor::GpuPreprocessor() {
-    cudaMalloc(&d_src_, 640 * 640 * 3);
+    cudaMalloc(&d_src_, 1920 * 1080 * 3);
     cudaMalloc(&d_dst_, 640 * 640 * 3);
     cudaStreamCreate(&stream_);
 }
