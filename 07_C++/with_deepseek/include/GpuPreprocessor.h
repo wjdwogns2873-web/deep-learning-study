@@ -8,8 +8,8 @@ private:
     unsigned char* d_dst_ = nullptr; // 출력용 GPU 메모리
     cudaStream_t stream_; // 비동기 스트림
 public:
-    GpuPreprocessor():
-    ~GpuPreprocessor():
+    GpuPreprocessor();
+    ~GpuPreprocessor();
 
-    PreprocessResult process(const cv:Mat& src, int targetW, int targetH) override;
+    PreprocessResult process(const cv::Mat& src, int targetW, int targetH) override;
 };

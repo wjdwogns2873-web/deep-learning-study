@@ -20,12 +20,13 @@ LockFreeRingBuffer<cv::Mat, 10> g_frameQueue; // 10개짜리 링 버퍼
 std::atomic<bool> g_isFinished(false);
 std::atomic<int> g_totalFrames(0);
 
-// IPreprocessor* preprocessor = new CpuPreprocessor();
-IPreprocessor* preprocessor = new GpuPreprocessor();
 
 void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
     auto context = trt.createContext();
     cudaStream_t stream = trt.createStream();
+    
+    // IPreprocessor* preprocessor = new CpuPreprocessor();
+    IPreprocessor* preprocessor = new GpuPreprocessor();
 
     cv::Mat src;
     while (true) {

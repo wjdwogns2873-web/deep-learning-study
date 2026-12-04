@@ -66,7 +66,7 @@ PreprocessResult GpuPreprocessor::process(const cv::Mat& src, int targetW, int t
 
     cudaStreamSynchronize(stream_);
 
-    result.iamge = padded;
+    result.image = padded;
     result.scale = scale;
     result.padW = padW;
     result.padH = padH;
