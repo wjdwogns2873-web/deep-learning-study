@@ -97,8 +97,6 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
             if (g_isFinished.load() && g_totalFrames.load() >= 300) break;
             std::this_thread::yield(); // lock-free는 기다릴 때 yield 필수
         }
-
-        std::cout << g_totalFrames.load() << "\n";
     }
     trt.destroyStream(stream);
 }
