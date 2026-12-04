@@ -120,8 +120,10 @@ int main() {
         std::cout << "frameCount: " << frameCount << "\n";
     }
 
+    std::cout << "while문 빠져나옴\n";
     g_isFinished = true;
     consumerThread.join();
+    std::cout << "consumerThread join\n";
     
     auto end = std::chrono::high_resolution_clock::now();
     double ms = std::chrono::duration<double, std::milli>(end - start).count();
