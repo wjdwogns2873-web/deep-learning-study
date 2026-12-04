@@ -69,10 +69,17 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
             //     pre.scale, pre.padW, pre.padH, src.cols, src.rows
             // );
 
+
+            if (g_totalFrames.load() % 50 == 0) {
+                std::string filename = "result_" + std::to_string(g_totalFrames.load() + ".jpg");
+                cv::imwrite(filename, src);
+                std::cout << "[" << g_totalFrames.load() << "] 저장 완료: " << filename << "\n";
+            }
+
             
             g_totalFrames.fetch_add(1);
         } else {
-            if (g_isFinished.load()) break;
+            if (g_isFinished.load() && g_totalFrames.load() >= 300) break;
             std::this_thread::yield(); // lock-free는 기다릴 때 yield 필수
         }
     }
