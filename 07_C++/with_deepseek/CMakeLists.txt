@@ -30,6 +30,8 @@ if(APPLE)
 else()
     message(STATUS "Linux detected. Including TensorRT and CUDA.")
 
+    enable_language(CUDA) # CUDA 언어 활성화
+
     find_package(CUDA REQUIRED)
     # find_package(TensorRT REQUIRED)
 
@@ -46,6 +48,8 @@ else()
         src/Preprocessor.cpp
         src/YoloTRT.cpp
         src/Postprocessor.cpp
+        # src/GpuPreprocessor_try1.cu
+        src/GpuPreprocessor_try2.cu
     )
 
     add_executable(my_app ${SOURCES})

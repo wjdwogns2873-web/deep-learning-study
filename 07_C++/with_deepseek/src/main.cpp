@@ -5,6 +5,7 @@
 #include "ThreadSafeQueue.h"
 #include "LockFreeRingBuffer.h"
 #include "CpuPreprocessor.h"
+#include "GpuPreprocessor.h"
 #include <opencv2/opencv.hpp>
 #include <iostream>
 #include <chrono>
@@ -19,7 +20,8 @@ LockFreeRingBuffer<cv::Mat, 10> g_frameQueue; // 10개짜리 링 버퍼
 std::atomic<bool> g_isFinished(false);
 std::atomic<int> g_totalFrames(0);
 
-IPreprocessor* preprocessor = new CpuPreprocessor();
+// IPreprocessor* preprocessor = new CpuPreprocessor();
+IPreprocessor* preprocessor = new GpuPreprocessor();
 
 void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
     auto context = trt.createContext();
@@ -37,13 +39,36 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
             auto outputBuf = outputPool.acquire();
             Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
             trt.infer(*context, *inputBuf, *outputBuf, stream);
-            std::vector<float> cpuOutput((4 + 80) * 8400);
+            // std::vector<float> cpuOutput((4 + 80) * 8400);
+            std::vector<float> cpuOutput(300 * 6);
             cudaMemcpyAsync(cpuOutput.data(), outputBuf->getData(), cpuOutput.size() * sizeof(float), cudaMemcpyDeviceToHost, stream);
             cudaStreamSynchronize(stream);
-            auto detections = Postprocessor::process(
-                cpuOutput.data(), 80, 0.25f, 0.45f, 
-                pre.scale, pre.padW, pre.padH, src.cols, src.rows
-            );
+
+            // NMS가 이미 끝났으므로, 바로 파싱
+            for (int i = 0; i < 300; ++i) {
+                float x1 = cpuOutput[i * 6 + 0];
+                float y1 = cpuOutput[i * 6 + 1];
+                float x2 = cpuOutput[i * 6 + 2];
+                float y2 = cpuOutput[i * 6 + 3];
+                float score = cpuOutput[i * 6 + 4];
+                float classId = static_cast<int>(cpuOutput[i * 6 + 5]);
+
+                if (score < 0.25f) continue;
+
+                int origX1 = static_cast<int>( (x1 - pre.padW) / pre.scale );
+                int origY1 = static_cast<int>( (y1 - pre.padH) / pre.scale );
+                int origX2 = static_cast<int>( (x2 - pre.padW) / pre.scale );
+                int origY2 = static_cast<int>( (y2 - pre.padH) / pre.scale );
+
+                cv::rectangle(src, cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
+            }
+
+            // auto detections = Postprocessor::process(
+            //     cpuOutput.data(), 80, 0.25f, 0.45f, 
+            //     pre.scale, pre.padW, pre.padH, src.cols, src.rows
+            // );
+
+            
             g_totalFrames.fetch_add(1);
         } else {
             if (g_isFinished.load()) break;
@@ -57,7 +82,8 @@ int main() {
     int w = 640, h = 640;
     int numClasses = 80;
 
-    YoloTRT trt("/content/drive/MyDrive/tools/yolov8n.trtexec.engine", w, h);
+    // YoloTRT trt("/content/drive/MyDrive/tools/yolov8n.trtexec.engine", w, h);
+    YoloTRT trt("/content/drive/MyDrive/tools/yolov8n_rebuilt.engine", w, h);
 
     size_t inputSize = w * h * 3 * sizeof(float);
     size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);

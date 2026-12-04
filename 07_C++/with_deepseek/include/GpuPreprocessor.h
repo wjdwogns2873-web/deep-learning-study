@@ -1,11 +1,15 @@
-#pragma once
+#pragma
 #include "IPreprocessor.h"
+#include <cuda_runtime.h>
 
 class GpuPreprocessor : public IPreprocessor {
+private:
+    unsigned char* d_src_ = nullptr; // 입력용 GPU 메모리
+    unsigned char* d_dst_ = nullptr; // 출력용 GPU 메모리
+    cudaStream_t stream_; // 비동기 스트림
 public:
-    PreprocessResult process(const cv::Mat& src, int targetW, int targetH) override {
-        // CUDA 커널을 이용한 GPU 레터박스
-        PreprocessResult dummy;
-        return dummy;
-    }
+    GpuPreprocessor():
+    ~GpuPreprocessor():
+
+    PreprocessResult process(const cv:Mat& src, int targetW, int targetH) override;
 };
