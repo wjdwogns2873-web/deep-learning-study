@@ -71,7 +71,7 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
 
 
             if (g_totalFrames.load() % 50 == 0) {
-                std::string filename = "result_" + std::to_string(g_totalFrames.load() + ".jpg");
+                std::string filename = "result_" + std::to_string(g_totalFrames.load()) + ".jpg";
                 cv::imwrite(filename, src);
                 std::cout << "[" << g_totalFrames.load() << "] 저장 완료: " << filename << "\n";
             }
