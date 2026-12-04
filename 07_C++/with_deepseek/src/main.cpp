@@ -106,7 +106,7 @@ int main() {
     cv::VideoCapture cap("/content/drive/MyDrive/tools/sample.mp4");
     cv::Mat frame;
     int frameCount = 0;
-    int maxFrames = 300;
+    int maxFrames = 3000;
 
     auto start = std::chrono::high_resolution_clock::now();
     while (cap.read(frame) && frameCount < maxFrames) {
