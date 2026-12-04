@@ -79,9 +79,11 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
             
             g_totalFrames.fetch_add(1);
         } else {
-            if (g_isFinished.load() && g_totalFrames.load() >= 300) break;
+            if (g_isFinished.load() && g_totalFrames.load() >= 3000) break;
             std::this_thread::yield(); // lock-free는 기다릴 때 yield 필수
         }
+
+        std::cout << g_totalFrames.load() << "\n";
     }
     trt.destroyStream(stream);
 }
