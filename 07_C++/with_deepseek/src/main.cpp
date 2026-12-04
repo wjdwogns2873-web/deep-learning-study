@@ -24,7 +24,7 @@ std::atomic<int> g_totalFrames(0);
 void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
     auto context = trt.createContext();
     cudaStream_t stream = trt.createStream();
-    
+
     // IPreprocessor* preprocessor = new CpuPreprocessor();
     IPreprocessor* preprocessor = new GpuPreprocessor();
 
@@ -87,7 +87,8 @@ int main() {
     YoloTRT trt("/content/drive/MyDrive/tools/yolov8n_rebuilt.engine", w, h);
 
     size_t inputSize = w * h * 3 * sizeof(float);
-    size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
+    // size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
+    size_t outputSize = 300 * 6 * sizeof(float);
 
     BufferPool inputPool(6, inputSize);
     BufferPool outputPool(6, outputSize);
