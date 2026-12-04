@@ -117,6 +117,7 @@ int main() {
             std::this_thread::yield(); // 꽉 찼으면 양보
         }
         frameCount++;
+        std::cout << "frameCount: " << frameCount << "\n";
     }
 
     g_isFinished = true;
