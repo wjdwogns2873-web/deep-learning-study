@@ -25,20 +25,20 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
     std::cout << "consumer 시작\n"; 
     auto context = trt.createContext();
     cudaStream_t stream = trt.createStream();
-    std::cout << "Context/Stream 생성 완료\n"; 
+    // std::cout << "Context/Stream 생성 완료\n"; 
 
     // IPreprocessor* preprocessor = new CpuPreprocessor();
     // IPreprocessor* preprocessor = new GpuPreprocessor();
     GpuPreprocessor preprocessor;
-    std::cout << "GpuPreprocessor 생성 완료\n";
+    // std::cout << "GpuPreprocessor 생성 완료\n";
 
 
     cv::Mat src;
     while (true) {
         if (g_frameQueue.pop(src)) {
-            std::cout << "Pop 성공: " << g_totalFrames.load() << "\n";
+            // std::cout << "Pop 성공: " << g_totalFrames.load() << "\n";
             PreprocessResult pre = preprocessor.process(src, 640, 640);
-            std::cout << "전처리 완료\n";
+            // std::cout << "전처리 완료\n";
 
             // float scale; int padW, padH;
             // cv::Mat letterboxed = Preprocessor::letterbox(src, 640, 640, scale, padW, padH);
@@ -46,19 +46,19 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
             auto inputBuf = inputPool.acquire();
             auto outputBuf = outputPool.acquire();
 
-            std::cout << "버퍼 대여 완료\n";
+            // std::cout << "버퍼 대여 완료\n";
 
             Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
             trt.infer(*context, *inputBuf, *outputBuf, stream);
 
-            std::cout << "추론 완료\n";
+            // std::cout << "추론 완료\n";
 
             // std::vector<float> cpuOutput((4 + 80) * 8400);
             std::vector<float> cpuOutput(300 * 6);
             cudaMemcpyAsync(cpuOutput.data(), outputBuf->getData(), cpuOutput.size() * sizeof(float), cudaMemcpyDeviceToHost, stream);
             cudaStreamSynchronize(stream);
 
-            std::cout << "결과 복사 완료\n";
+            // std::cout << "결과 복사 완료\n";
 
             // NMS가 이미 끝났으므로, 바로 파싱
             for (int i = 0; i < 300; ++i) {
@@ -94,7 +94,7 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
             
             g_totalFrames.fetch_add(1);
         } else {
-            if (g_isFinished.load() && g_totalFrames.load() >= 3000) break;
+            if (g_isFinished.load() && g_totalFrames.load() >= 300) break;
             std::this_thread::yield(); // lock-free는 기다릴 때 yield 필수
         }
 
@@ -123,7 +123,7 @@ int main() {
     cv::VideoCapture cap("/content/drive/MyDrive/tools/sample.mp4");
     cv::Mat frame;
     int frameCount = 0;
-    int maxFrames = 3000;
+    int maxFrames = 300;
 
     auto start = std::chrono::high_resolution_clock::now();
     while (cap.read(frame) && frameCount < maxFrames) {
@@ -131,7 +131,7 @@ int main() {
             std::this_thread::yield(); // 꽉 찼으면 양보
         }
         frameCount++;
-        std::cout << "frameCount: " << frameCount << "\n";
+        // std::cout << "frameCount: " << frameCount << "\n";
     }
 
     std::cout << "while문 빠져나옴\n";
