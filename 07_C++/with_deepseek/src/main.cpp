@@ -22,6 +22,7 @@ std::atomic<int> g_totalFrames(0);
 
 
 void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
+    std::cout << "consumer\n"; 
     auto context = trt.createContext();
     cudaStream_t stream = trt.createStream();
 
