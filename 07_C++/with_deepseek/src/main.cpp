@@ -37,7 +37,7 @@ void consumer(YoloTRT& trt, BufferPool& inputPool, BufferPool& outputPool) {
     while (true) {
         if (g_frameQueue.pop(src)) {
             std::cout << "Pop 성공: " << g_totalFrames.load() << "\n";
-            PreprocessResult pre = preprocessor->process(src, 640, 640);
+            PreprocessResult pre = preprocessor.process(src, 640, 640);
             std::cout << "전처리 완료\n";
 
             // float scale; int padW, padH;
