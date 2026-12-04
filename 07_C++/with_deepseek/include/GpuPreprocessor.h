@@ -1,4 +1,4 @@
-#pragma
+#pragma once
 #include "IPreprocessor.h"
 #include <cuda_runtime.h>
 
