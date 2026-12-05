@@ -30,7 +30,7 @@ __global__ void letterboxKernel(
     }
 }
 
-GpuPreprocessorTry3::GpuPreprocessor() {
+GpuPreprocessorTry3::GpuPreprocessorTry3() {
     cudaMalloc(&d_src_, 1920 * 1080 * 3);
     cudaMalloc(&d_dst_, 640 * 640 * 3);
     cudaStreamCreate(&stream_);
@@ -38,7 +38,7 @@ GpuPreprocessorTry3::GpuPreprocessor() {
     pinned_src_ = std::make_unique<PinnedBuffer>(1920 * 1080 * 3);
 }
 
-GpuPreprocessorTry3::~GpuPreprocessor() {
+GpuPreprocessorTry3::~GpuPreprocessorTry3() {
     if (d_src_) cudaFree(d_src_);
     if (d_dst_) cudaFree(d_dst_);
     if (stream_) cudaStreamDestroy(stream_);

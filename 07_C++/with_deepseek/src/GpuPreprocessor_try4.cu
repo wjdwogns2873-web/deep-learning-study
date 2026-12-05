@@ -30,7 +30,7 @@ __global__ void letterboxKernel(
     }
 }
 
-GpuPreprocessorTry4::GpuPreprocessor() {
+GpuPreprocessorTry4::GpuPreprocessorTry4() {
     // Unified Memory 할당 (CPU와 GPU가 공유)
     cudaMallocManaged(&unified_src_, 1920 * 1080 * 3);
     cudaMalloc(&d_dst_, 640 * 640 * 3);
@@ -39,7 +39,7 @@ GpuPreprocessorTry4::GpuPreprocessor() {
     pinned_src_ = std::make_unique<PinnedBuffer>(1920 * 1080 * 3);
 }
 
-GpuPreprocessorTry4::~GpuPreprocessor() {
+GpuPreprocessorTry4::~GpuPreprocessorTry4() {
     if (unified_src_) cudaFree(unified_src_);
     if (d_dst_) cudaFree(d_dst_);
     if (stream_) cudaStreamDestroy(stream_);

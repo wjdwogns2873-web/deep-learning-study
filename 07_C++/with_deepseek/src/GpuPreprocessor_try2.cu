@@ -29,13 +29,13 @@ __global__ void letterboxKernel(
     }
 }
 
-GpuPreprocessorTry2::GpuPreprocessor() {
+GpuPreprocessorTry2::GpuPreprocessorTry2() {
     cudaMalloc(&d_src_, 1920 * 1080 * 3);
     cudaMalloc(&d_dst_, 640 * 640 * 3);
     cudaStreamCreate(&stream_);
 }
 
-GpuPreprocessorTry2::~GpuPreprocessor() {
+GpuPreprocessorTry2::~GpuPreprocessorTry2() {
     if (d_src_) cudaFree(d_src_);
     if (d_dst_) cudaFree(d_dst_);
     if (stream_) cudaStreamDestroy(stream_);
