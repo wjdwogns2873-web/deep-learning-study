@@ -35,8 +35,6 @@ GpuPreprocessorTry4::GpuPreprocessorTry4() {
     cudaMallocManaged(&unified_src_, 1920 * 1080 * 3);
     cudaMalloc(&d_dst_, 640 * 640 * 3);
     cudaStreamCreate(&stream_);
-
-    pinned_src_ = std::make_unique<PinnedBuffer>(1920 * 1080 * 3);
 }
 
 GpuPreprocessorTry4::~GpuPreprocessorTry4() {
