@@ -48,8 +48,10 @@ else()
         src/Preprocessor.cpp
         src/YoloTRT.cpp
         src/Postprocessor.cpp
-        # src/GpuPreprocessor_try1.cu
+        src/GpuPreprocessor_try1.cu
         src/GpuPreprocessor_try2.cu
+        src/GpuPreprocessor_try3.cu
+        src/GpuPreprocessor_try4.cu
     )
 
     add_executable(my_app ${SOURCES})

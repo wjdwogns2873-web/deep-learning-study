@@ -9,7 +9,7 @@ __global__ void letterboxKernel(
     float scale, int padW, int padH
 );
 
-PreprocessResult GpuPreprocessor::process(const cv::Mat& src, int targetW, int targetH) {
+PreprocessResult GpuPreprocessorTry1::process(const cv::Mat& src, int targetW, int targetH) {
     PreprocessResult result;
     if (src.empty()) return result;
 
