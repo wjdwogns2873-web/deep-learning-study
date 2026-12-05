@@ -62,7 +62,7 @@ PreprocessResult GpuPreprocessorTry4::process(const cv::Mat& src, int targetW, i
     // CUDA 커널 실행
     dim3 block(16, 16);
     dim3 grid((targetW + block.x - 1) / block.x, (targetH + block.y - 1) / block.y);
-    letterboxKernel<<<grid, block, 0, stream_>>>(d_src_, src.cols, src.rows, d_dst_, targetW, targetH, scale, padW, padH);
+    letterboxKernel<<<grid, block, 0, stream_>>>(unified_src_, src.cols, src.rows, d_dst_, targetW, targetH, scale, padW, padH);
 
     // GPU -> CPU
     cv::Mat padded(targetH, targetW, CV_8UC3);
