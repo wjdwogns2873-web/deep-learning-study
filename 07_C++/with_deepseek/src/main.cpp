@@ -60,7 +60,7 @@ void consumer(YoloTRT& trt,
             float score = cpuOutput[i * 6 + 4];
             float classId = static_cast<int>(cpuOutput[i * 6 + 5]);
 
-            if (score > 0.25f) continue;
+            if (score < 0.25f) continue;
 
             int origX1 = static_cast<int>((x1 - pre.padW) / pre.scale);
             int origY1 = static_cast<int>((y1 - pre.padH) / pre.scale);

@@ -52,6 +52,7 @@ else()
         src/GpuPreprocessor_try2.cu
         src/GpuPreprocessor_try3.cu
         src/GpuPreprocessor_try4.cu
+        src/LetterboxKernel.cu
     )
 
     add_executable(my_app ${SOURCES})

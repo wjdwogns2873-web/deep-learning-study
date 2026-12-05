@@ -46,32 +46,3 @@ PreprocessResult GpuPreprocessorTry1::process(const cv::Mat& src, int targetW, i
     result.padH = padH;
     return result;
 }
-
-__global__ void letterboxKernel(
-    const unsigned char* src, int srcW, int srcH, 
-    unsigned char* dst, int dstW, int dstH, 
-    float scale, int padW, int padH
-) {
-    int x = blockIdx.x * blockDim.x + threadIdx.x; // 출력 X 좌표
-    int y = blockIdx.y * blockDim.y + threadIdx.y; // 출력 Y 좌표
-
-    if (x >= dstW || y >= dstH) return;
-
-    int srcX = (x - padW) / scale;
-    int srcY = (y - padH) / scale;
-
-    int dstIdx = (y * dstW + x) * 3;
-
-    if (srcX >= 0 && srcX < srcW && srcY >= 0 && srcY < srcH) {
-        int srcIdx = (srcY * srcW + srcX) * 3;
-        // BGR -> RGB 변환 (CUDA 커널에서 바로)
-        dst[dstIdx] = src[srcIdx + 2]; // R
-        dst[dstIdx + 1] = src[srcIdx + 1]; // G
-        dst[dstIdx + 2] = src[srcIdx]; // B
-    } else {
-        // 여백은 회색으로 채움
-        dst[dstIdx] = 114;
-        dst[dstIdx + 1] = 114;
-        dst[dstIdx + 2] = 114;
-    }
-}
