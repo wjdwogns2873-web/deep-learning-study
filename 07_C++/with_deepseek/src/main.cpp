@@ -148,7 +148,7 @@ int main(int argc, char* argv[]) {
     
     auto end = std::chrono::high_resolution_clock::now();
     double ms = std::chrono::duration<double, std::milli>(end - start).count();
-    std::cout << "총 처리 프레임: " << g_totalFrames.load() << ", 총 소요 시간: " << ms << "ms, 평균 FPS: "
+    std::cout << "# 총 처리 프레임: " << g_totalFrames.load() << ", 총 소요 시간: " << ms << "ms, 평균 FPS: "
               << (g_totalFrames.load() / (ms / 1000.0)) << "FPS\n";
 
     return 0;
