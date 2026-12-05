@@ -112,17 +112,22 @@ int main(int argc, char* argv[]) {
     BufferPool outputPool(6, outputSize);
 
     std::cout << "Warming Up\n";
-    for (int i = 0; i < 20; ++i) {
-        cv::Mat dummy = cv::Mat::zeros(640, 640, CV_8UC3);
-        auto inputBuf = inputPool.acquire();
-        auto outputBuf = outputPool.acquire();
-        Preprocessor::copyToGpu(dummy, *inputBuf, trt.getStream());
-        trt.infer(*context, *inputBuf, *outputBuf, trt.getStream());
+    {
+        auto context = trt.createContext();
+        cudaStream_t stream = trt.createStream();
+
+        for (int i = 0; i < 20; ++i) {
+            cv::Mat dummy = cv::Mat::zeros(640, 640, CV_8UC3);
+            auto inputBuf = inputPool.acquire();
+            auto outputBuf = outputPool.acquire();
+            Preprocessor::copyToGpu(dummy, *inputBuf, stream);
+            trt.infer(*context, *inputBuf, *outputBuf, stream);
+        }
+        std::cout << "Warming Up End\n";
     }
-    std::cout << "Warming Up End\n";
 
     auto start = std::chrono::high_resolution_clock::now();
-    
+
     std::thread consumerThread(consumer, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(preprocessor));
 
     // producer
