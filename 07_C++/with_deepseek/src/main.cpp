@@ -110,9 +110,18 @@ int main(int argc, char* argv[]) {
     }
 
     std::cout << "=== 실행 모드: " << mode << " ===\n";
-    
+
+    int w = 640, h = 640;
+
     std::string enginePath = "/content/drive/MyDrive/tools/yolov8n_rebuilt.engine";
-    YoloTRT trt(enginePath, 640, 640);
+    YoloTRT trt(enginePath, w, h);
+
+    size_t inputSize = w * h * 3 * sizeof(float);
+    // size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
+    size_t outputSize = 300 * 6 * sizeof(float);
+
+    BufferPool inputPool(6, inputSize);
+    BufferPool outputPool(6, outputSize);
 
     // 1. ★ 프레임 미리 로드 ★
     std::vector<cv::Mat> frames;
