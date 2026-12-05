@@ -110,6 +110,9 @@ int main(int argc, char* argv[]) {
     }
 
     std::cout << "=== 실행 모드: " << mode << " ===\n";
+    
+    std::string enginePath = "/content/drive/MyDrive/tools/yolov8n_rebuilt.engine";
+    YoloTRT trt(enginePath, 640, 640);
 
     // 1. ★ 프레임 미리 로드 ★
     std::vector<cv::Mat> frames;
@@ -121,6 +124,8 @@ int main(int argc, char* argv[]) {
     }
     cap.release();
     std::cout << "프레임 로드 완료: " << frames.size() << "개\n";
+
+
 
 
     // 2. ★ 웜업 (Warm-up) ★
