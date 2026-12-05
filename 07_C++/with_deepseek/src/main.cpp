@@ -33,9 +33,14 @@ void consumer(YoloTRT& trt,
     // GpuPreprocessor preprocessor;
     // auto preprocessor = std::make_unique<GpuPreprocessor>();
 
+    double totalProcessTime = 0.0;
+    int processedFrames = 0;
+
     cv::Mat src;
     while (g_frameQueue.pop(src) || !g_isFinished.load()) {
         if (src.empty()) { std::this_thread::yield(); continue; }
+
+        auto t1 = std::chrono::high_resolution_clock::now();
 
         // 전처리 (CPU or GPU)
         PreprocessResult pre = preprocessor->process(src, 640, 640);
@@ -75,9 +80,16 @@ void consumer(YoloTRT& trt,
             cv::imwrite(filename, src);
         }
 
+        auto t2 = std::chrono::high_resolution_clock::now();
+        totalProcessTime += std::chrono::duration<double, std::milli>(t2 - t1).count();
+        processedFrames++;
+
         g_totalFrames.fetch_add(1);
         src = cv::Mat(); // 다음 루프를 위해 초기화
     }
+
+    double avgMs = totalProcessTime / processedFrames;
+    std::cout << "# 순수 처리 시간: " << cv::format("%.1f", avgMs) << "ms, FPS: " << (1000 / avgMs) << "\n";
 
     trt.destroyStream(stream);
 }
@@ -126,7 +138,7 @@ int main(int argc, char* argv[]) {
         std::cout << "Warming Up End\n";
     }
 
-    auto start = std::chrono::high_resolution_clock::now();
+    // auto start = std::chrono::high_resolution_clock::now();
 
     std::thread consumerThread(consumer, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(preprocessor));
 
@@ -146,10 +158,10 @@ int main(int argc, char* argv[]) {
     g_isFinished = true;
     consumerThread.join();
     
-    auto end = std::chrono::high_resolution_clock::now();
-    double ms = std::chrono::duration<double, std::milli>(end - start).count();
-    std::cout << "# 총 처리 프레임: " << g_totalFrames.load() << ", 총 소요 시간: " << ms << "ms, 평균 FPS: "
-              << (g_totalFrames.load() / (ms / 1000.0)) << "FPS\n";
+    // auto end = std::chrono::high_resolution_clock::now();
+    // double ms = std::chrono::duration<double, std::milli>(end - start).count();
+    // std::cout << "# 총 처리 프레임: " << g_totalFrames.load() << ", 총 소요 시간: " << ms << "ms, 평균 FPS: "
+    //           << (g_totalFrames.load() / (ms / 1000.0)) << "FPS\n";
 
     return 0;
 }
