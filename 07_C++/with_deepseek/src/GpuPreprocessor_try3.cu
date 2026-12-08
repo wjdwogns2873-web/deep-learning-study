@@ -61,7 +61,7 @@ PreprocessResult GpuPreprocessorTry3::process(const cv::Mat& src, int targetW, i
     return result;
 }
 
-std::vector<PreprocessResult> processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) {
-    std::vector<PreprocessResult> results;
-    return results;
+std::vector<PreprocessResult> GpuPreprocessorTry3::processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) {
+    std::cerr << "[Warning] GpuPreprocessorTry3은 배치 처리를 지원하지 않습니다.\n";
+    return {}; // 빈 결과 반환
 }
