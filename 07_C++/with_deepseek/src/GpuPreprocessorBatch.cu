@@ -22,7 +22,7 @@ __global__ void batchLetterboxKernel(
     int srcOffset = batchIdx * srcW * srcH * 3;
     int dstOffset = batchIdx * dstW * dstH * 3;
 
-    int dstIsx = dstOffset + (y * dstW + x) * 3;
+    int dstIdx = dstOffset + (y * dstW + x) * 3;
 
     if (srcX >= 0 && srcX < srcW && srcY >= 0 && srcY < srcH) {
         int srcIdx = srcOffset + (srcY * srcW + srcX) * 3;
