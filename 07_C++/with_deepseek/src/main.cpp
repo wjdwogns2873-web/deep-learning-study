@@ -46,7 +46,8 @@ void consumerBatch(YoloTRT& trt,
 
             auto results = preprocessor->processBatch(batch, 640, 640);
 
-            for (size_t i = 0; i < results.size; ++i) {
+            for (size_t i = 0; i < results.size(); ++i) {
+                PreprocessResult pre = results[i];
                 auto inputBuf = inputPool.acquire();
                 auto outputBuf = outputPool.acquire();
                 Preprocessor::copyToGpu(results[i].image, *inputBuf, stream);
