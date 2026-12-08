@@ -53,7 +53,7 @@ PreprocessResult GpuPreprocessorTry2::process(const cv::Mat& src, int targetW, i
     return result;
 }
 
-std::vector<PreprocessResult> processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) override {
+std::vector<PreprocessResult> processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) {
     std::vector<PreprocessResult> results;
     return results;
 }
