@@ -166,36 +166,52 @@ int main(int argc, char* argv[]) {
     int mode = 1;
     if (argc > 1) mode = std::stoi(argv[1]);
 
-    // ★ 웜업용과 워커용을 따로 생성! (소유권 문제 해결) ★
-    auto warmupPreprocessor = createPreprocessor(mode);
-    auto workerPreprocessor = createPreprocessor(mode);
+    std::unique_ptr<IPreprocessor> preprocessor;
+    switch (mode)
+    {
+        case 1: preprocessor = std::make_unique<CpuPreprocessor>(); break;
+        case 2: preprocessor = std::make_unique<GpuPreprocessorTry1>(); break;
+        case 3: preprocessor = std::make_unique<GpuPreprocessorTry2>(); break;
+        case 4: preprocessor = std::make_unique<GpuPreprocessorTry3>(); break;
+        case 5: preprocessor = std::make_unique<GpuPreprocessorTry4>(); break;
+        case 6: preprocessor = std::make_unique<GpuPreprocessorBatch>(); break;
+        default: return -1;
+    }
+
+    std::cout << "=== 실행 모드: " << mode << " ===\n";
 
     int w = 640, h = 640;
+
     std::string enginePath = "/content/drive/MyDrive/tools/yolov8n_rebuilt.engine";
     YoloTRT trt(enginePath, w, h);
 
     size_t inputSize = w * h * 3 * sizeof(float);
+    // size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
     size_t outputSize = 300 * 6 * sizeof(float);
+
     BufferPool inputPool(6, inputSize);
     BufferPool outputPool(6, outputSize);
 
-    // 1. 프레임 미리 로드
+    // 1. ★ 프레임 미리 로드 ★
     std::vector<cv::Mat> frames;
-    frames.reserve(300);
+    frames.reserve(300); // 메모리 미리 확보
     cv::VideoCapture cap("/content/drive/MyDrive/tools/sample.mp4");
     cv::Mat frame;
     while (cap.read(frame) && frames.size() < 300) {
-        frames.push_back(frame.clone());
+        frames.push_back(frame.clone()); // clone으로 복사 (원본 덮어쓰기 방지)
     }
     cap.release();
     std::cout << "프레임 로드 완료: " << frames.size() << "개\n";
 
-    // 2. 웜업 (warmupPreprocessor 사용)
+
+
+
+    // 2. ★ 웜업 (Warm-up) ★
     std::cout << "Warming up...\n";
     auto context = trt.createContext();
     cudaStream_t stream = trt.createStream();
     for (int i = 0; i < 10; ++i) {
-        PreprocessResult pre = warmupPreprocessor->process(frames[0], 640, 640);
+        PreprocessResult pre = preprocessor->process(frames[0], 640, 640);
         auto inputBuf = inputPool.acquire();
         auto outputBuf = outputPool.acquire();
         Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
@@ -203,12 +219,12 @@ int main(int argc, char* argv[]) {
         cudaStreamSynchronize(stream);
     }
 
-    // 3. 워커 스레드 시작 (workerPreprocessor 사용)
+
     std::thread workerThread;
     if (mode == 6) {
-        workerThread = std::thread(consumerBatch, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(workerPreprocessor));
+        workerThread = std::thread(consumerBatch, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(preprocessor));
     } else {
-        workerThread = std::thread(consumer, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(workerPreprocessor));
+        workerThread = std::thread(consumer, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(preprocessor));
     }
 
     // 4. ★ 생산자: 프레임을 큐에 넣기 ★
@@ -224,80 +240,9 @@ int main(int argc, char* argv[]) {
 
     auto t2 = std::chrono::high_resolution_clock::now();
     double ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    std::cout << "총 처리 시간: " << ms << "ms, 평균 FPS: " << (frames.size() / (ms / 1000.0)) << "\n";
+    std::cout << "# 총 처리 시간: " << ms << "ms, 평균 FPS: " << (frames.size() / (ms / 1000.0)) << "\n";
 
     return 0;
-}
-
-// int main(int argc, char* argv[]) {
-//     int mode = 1;
-//     if (argc > 1) mode = std::stoi(argv[1]);
-
-//     std::unique_ptr<IPreprocessor> preprocessor;
-//     switch (mode)
-//     {
-//         case 1: preprocessor = std::make_unique<CpuPreprocessor>(); break;
-//         case 2: preprocessor = std::make_unique<GpuPreprocessorTry1>(); break;
-//         case 3: preprocessor = std::make_unique<GpuPreprocessorTry2>(); break;
-//         case 4: preprocessor = std::make_unique<GpuPreprocessorTry3>(); break;
-//         case 5: preprocessor = std::make_unique<GpuPreprocessorTry4>(); break;
-//         case 6: preprocessor = std::make_unique<GpuPreprocessorBatch>(); break;
-//         default: return -1;
-//     }
-
-//     std::cout << "=== 실행 모드: " << mode << " ===\n";
-
-//     int w = 640, h = 640;
-
-//     std::string enginePath = "/content/drive/MyDrive/tools/yolov8n_rebuilt.engine";
-//     YoloTRT trt(enginePath, w, h);
-
-//     size_t inputSize = w * h * 3 * sizeof(float);
-//     // size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
-//     size_t outputSize = 300 * 6 * sizeof(float);
-
-//     BufferPool inputPool(6, inputSize);
-//     BufferPool outputPool(6, outputSize);
-
-//     // 1. ★ 프레임 미리 로드 ★
-//     std::vector<cv::Mat> frames;
-//     frames.reserve(300); // 메모리 미리 확보
-//     cv::VideoCapture cap("/content/drive/MyDrive/tools/sample.mp4");
-//     cv::Mat frame;
-//     while (cap.read(frame) && frames.size() < 300) {
-//         frames.push_back(frame.clone()); // clone으로 복사 (원본 덮어쓰기 방지)
-//     }
-//     cap.release();
-//     std::cout << "프레임 로드 완료: " << frames.size() << "개\n";
-
-
-
-
-//     // 2. ★ 웜업 (Warm-up) ★
-//     std::cout << "Warming up...\n";
-//     auto context = trt.createContext();
-//     cudaStream_t stream = trt.createStream();
-//     for (int i = 0; i < 10; ++i) {
-//         PreprocessResult pre = preprocessor->process(frames[0], 640, 640);
-//         auto inputBuf = inputPool.acquire();
-//         auto outputBuf = outputPool.acquire();
-//         Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
-//         trt.infer(*context, *inputBuf, *outputBuf, stream);
-//         cudaStreamSynchronize(stream);
-//     }
-
-
-//     std::thread workerThread;
-//     if (mode == 6) {
-//         workerThread = std::thread(consumerBatch, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(preprocessor));
-//     } else {
-//         workerThread = std::thread(consumer, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(preprocessor));
-//     }
-
-//     g_isFinished = true;
-//     workerThread.join();
-//     return 0;
-
 
 
     // 3. ★ 진짜 측정 시작 ★
@@ -341,7 +286,7 @@ int main(int argc, char* argv[]) {
     // std::cout << "총 처리 시간: " << ms << "ms, 평균 FPS: " << (processedFrames / (ms / 1000.0)) << "\n";
 
     // return 0;
-// }
+}
 
 
 // int main(int argc, char* argv[]) {
