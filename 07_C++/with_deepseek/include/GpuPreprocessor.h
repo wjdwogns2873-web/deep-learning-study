@@ -31,6 +31,7 @@ public:
     ~GpuPreprocessorTry4();
 
     PreprocessResult process(const cv::Mat& src, int targetW, int targetH) override;
+    std::vector<PreprocessResult> processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) override;
 };
 
 // try 3
@@ -46,6 +47,7 @@ public:
     ~GpuPreprocessorTry3();
 
     PreprocessResult process(const cv::Mat& src, int targetW, int targetH) override;
+    std::vector<PreprocessResult> processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) override;
 };
 
 // try 2
@@ -59,10 +61,12 @@ public:
     ~GpuPreprocessorTry2();
 
     PreprocessResult process(const cv::Mat& src, int targetW, int targetH) override;
+    std::vector<PreprocessResult> processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) override;
 };
 
 // try 1
 class GpuPreprocessorTry1 : public IPreprocessor {
 public:
     PreprocessResult process(const cv::Mat& src, int targetW, int targetH) override;
+    std::vector<PreprocessResult> processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) override;
 };
