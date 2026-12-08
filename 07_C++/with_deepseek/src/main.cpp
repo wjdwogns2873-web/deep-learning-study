@@ -20,6 +20,73 @@ LockFreeRingBuffer<cv::Mat, 10> g_frameQueue; // 10개짜리 링 버퍼
 std::atomic<bool> g_isFinished(false);
 std::atomic<int> g_totalFrames(0);
 
+void consumerBatch(YoloTRT& trt, 
+    BufferPool& inputPool, 
+    BufferPool& outputPool, 
+    std::unique_ptr<IPreprocessor> preprocessor) 
+{
+    auto context = trt.createContext();
+    cudaStream_t stream = trt.createStream();
+
+    std::vector<cv::Mat> batch;
+    batch.reserve(32);
+
+    cv::Mat src;
+    double totalProcessTime = 0.0;
+    int processedFrames = 0;
+
+    while (g_frameQueue.pop(src) || !g_isFinished.load()) {
+        if (!src.empty()) {
+            batch.push_back(src);
+            src = cv::Mat();
+        }
+
+        if (batch.size() == 32 || (g_isFinished.load() && !batch.empty())) {
+            auto t1 = std::chrono::high_resolution_clock::now();
+
+            auto results = preprocessor->processBatch(batch, 640, 640);
+
+            for (size_t i = 0; i < results.size; ++i) {
+                auto inputBuf = inputPool.acquire();
+                auto outputBuf = outputPool.acquire();
+                Preprocessor::copyToGpu(results[i].image, *inputBuf, stream);
+                trt.infer(*context, *inputBuf, *outputBuf, stream);
+
+                std::vector<float> cpuOutput(300 * 6);
+                cudaMemcpyAsync(cpuOutput.data(), outputBuf->getData(), cpuOutput.size() * sizeof(float), cudaMemcpyDeviceToHost, stream);
+                cudaStreamSynchronize(stream);
+
+                for (int j = 0; j < 300; ++j) {
+                    float x1 = cpuOutput[j * 6 + 0];
+                    float y1 = cpuOutput[j * 6 + 1];
+                    float x2 = cpuOutput[j * 6 + 2];
+                    float y2 = cpuOutput[j * 6 + 3];
+                    float score = cpuOutput[j * 6 + 4];
+                    float classId = static_cast<int>(cpuOutput[j * 6 + 5]);
+
+                    if (score < 0.25f) continue;
+
+                    int origX1 = static_cast<int>((x1 - pre.padW) / pre.scale);
+                    int origY1 = static_cast<int>((y1 - pre.padH) / pre.scale);
+                    int origX2 = static_cast<int>((x2 - pre.padW) / pre.scale);
+                    int origY2 = static_cast<int>((y2 - pre.padH) / pre.scale);
+
+                    cv::rectangle(src, cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
+                }
+            }
+            auto t2 = std::chrono::high_resolution_clock::now();
+            totalProcessTime += std::chrono::duration<double, std::milli>(t2 - t1).count();
+            processedFrames += batch.size();
+            batch.clear();
+        }
+    }
+
+    double avgMs = totalProcessTime / processedFrames;
+    std::cout << "# 배치 순수 처리 시간: " << avgMs << "ms, FPS: " << (1000.0 / avgMs) << "\n";
+
+    trt.destroyStream(stream);
+}
+
 void consumer(YoloTRT& trt, 
     BufferPool& inputPool, 
     BufferPool& outputPool, 
@@ -106,6 +173,7 @@ int main(int argc, char* argv[]) {
         case 3: preprocessor = std::make_unique<GpuPreprocessorTry2>(); break;
         case 4: preprocessor = std::make_unique<GpuPreprocessorTry3>(); break;
         case 5: preprocessor = std::make_unique<GpuPreprocessorTry4>(); break;
+        case 6: preprocessor = std::make_unique<GpuPreprocessorBatch>(); break;
         default: return -1;
     }
 
@@ -151,47 +219,60 @@ int main(int argc, char* argv[]) {
     }
 
 
-    // 3. ★ 진짜 측정 시작 ★
-    auto t1 = std::chrono::high_resolution_clock::now();
-    int processedFrames = 0;
-    
-    for (auto& src : frames) {
-        PreprocessResult pre = preprocessor->process(src, 640, 640);
-        auto inputBuf = inputPool.acquire();
-        auto outputBuf = outputPool.acquire();
-        Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
-        trt.infer(*context, *inputBuf, *outputBuf, stream);
-        
-        std::vector<float> cpuOutput(300 * 6);
-        cudaMemcpyAsync(cpuOutput.data(), outputBuf->getData(), cpuOutput.size() * sizeof(float), cudaMemcpyDeviceToHost, stream);
-        cudaStreamSynchronize(stream);
-
-        for (int i = 0; i < 300; ++i) {
-            float x1 = cpuOutput[i * 6 + 0];
-            float y1 = cpuOutput[i * 6 + 1];
-            float x2 = cpuOutput[i * 6 + 2];
-            float y2 = cpuOutput[i * 6 + 3];
-            float score = cpuOutput[i * 6 + 4];
-            float classId = static_cast<int>(cpuOutput[i * 6 + 5]);
-
-            if (score < 0.25f) continue;
-
-            int origX1 = static_cast<int>((x1 - pre.padW) / pre.scale);
-            int origY1 = static_cast<int>((y1 - pre.padH) / pre.scale);
-            int origX2 = static_cast<int>((x2 - pre.padW) / pre.scale);
-            int origY2 = static_cast<int>((y2 - pre.padH) / pre.scale);
-
-            cv::rectangle(src, cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
-        }
-        
-        processedFrames++;
+    std::thread workerThread;
+    if (mode == 6) {
+        workerThread = std::thread(consumerBatch, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(preprocessor));
+    } else {
+        workerThread = std::thread(consumer, std::ref(trt), std::ref(inputPool), std::ref(outputPool), std::move(preprocessor));
     }
 
-    auto t2 = std::chrono::high_resolution_clock::now();
-    double ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
-    std::cout << "총 처리 시간: " << ms << "ms, 평균 FPS: " << (processedFrames / (ms / 1000.0)) << "\n";
-
+    g_isFinished = true;
+    workerThread.join();
     return 0;
+
+
+
+    // 3. ★ 진짜 측정 시작 ★
+    // auto t1 = std::chrono::high_resolution_clock::now();
+    // int processedFrames = 0;
+    
+    // for (auto& src : frames) {
+    //     PreprocessResult pre = preprocessor->process(src, 640, 640);
+    //     auto inputBuf = inputPool.acquire();
+    //     auto outputBuf = outputPool.acquire();
+    //     Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
+    //     trt.infer(*context, *inputBuf, *outputBuf, stream);
+        
+    //     std::vector<float> cpuOutput(300 * 6);
+    //     cudaMemcpyAsync(cpuOutput.data(), outputBuf->getData(), cpuOutput.size() * sizeof(float), cudaMemcpyDeviceToHost, stream);
+    //     cudaStreamSynchronize(stream);
+
+    //     for (int i = 0; i < 300; ++i) {
+    //         float x1 = cpuOutput[i * 6 + 0];
+    //         float y1 = cpuOutput[i * 6 + 1];
+    //         float x2 = cpuOutput[i * 6 + 2];
+    //         float y2 = cpuOutput[i * 6 + 3];
+    //         float score = cpuOutput[i * 6 + 4];
+    //         float classId = static_cast<int>(cpuOutput[i * 6 + 5]);
+
+    //         if (score < 0.25f) continue;
+
+    //         int origX1 = static_cast<int>((x1 - pre.padW) / pre.scale);
+    //         int origY1 = static_cast<int>((y1 - pre.padH) / pre.scale);
+    //         int origX2 = static_cast<int>((x2 - pre.padW) / pre.scale);
+    //         int origY2 = static_cast<int>((y2 - pre.padH) / pre.scale);
+
+    //         cv::rectangle(src, cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
+    //     }
+        
+    //     processedFrames++;
+    // }
+
+    // auto t2 = std::chrono::high_resolution_clock::now();
+    // double ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    // std::cout << "총 처리 시간: " << ms << "ms, 평균 FPS: " << (processedFrames / (ms / 1000.0)) << "\n";
+
+    // return 0;
 }
 
 

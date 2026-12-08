@@ -31,4 +31,13 @@ public:
         result.padH = padH;
         return result;
     }
+
+    std::vector<PreprocessResult> processBatch(const std::vector<cv::Mat>& srcBatch, int targetW, int targetH) override {
+        std::vector<PreprocessResult> results;
+        results.reserve(srcBatch.size());
+        for (const auto& src : srcBatch) {
+            results.push_back(process(src, targetW, targetH));
+        }
+        return results;
+    }
 };
