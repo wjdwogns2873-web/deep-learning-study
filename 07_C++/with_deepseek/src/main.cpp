@@ -272,7 +272,7 @@ int main(int argc, char* argv[]) {
     // size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
     // size_t outputSize = 300 * 6 * sizeof(float);
     
-    size_t inputBatchSize = 32 * 640 * 640 * 3 * sizeof(float);
+    size_t inputBatchSize = 32 * 640 * 640 * 3;
     size_t outputBatchSize = 32 * 1000 * 6 * sizeof(float);
 
     BufferPool inputPool(2, inputBatchSize);
