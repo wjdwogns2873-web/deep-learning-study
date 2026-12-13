@@ -55,8 +55,8 @@ void consumerBatch(YoloTRT& trt,
 
             auto results = preprocessor->processBatch(batch, 640, 640);
 
-            std::string filename = "preprocess_result_0.jpg";
-            cv::imwrite(filename, results[0].image);
+            // std::string filename = "preprocess_result_0.jpg";
+            // cv::imwrite(filename, results[0].image);
 
 
             // 32장을 연속 메모리에 복사 (CPU)
@@ -70,11 +70,11 @@ void consumerBatch(YoloTRT& trt,
                 );
             }
 
-            std::cout << "Input data[0..5]: ";
-            for (int i = 0; i < 6; ++i) {
-                std::cout << (int)hostInputBatch[i] << " "; // (unsigned char로 찍기)
-            }
-            std::cout << "\n";
+            // std::cout << "Input data[0..5]: ";
+            // for (int i = 0; i < 6; ++i) {
+            //     std::cout << (int)hostInputBatch[i] << " "; // (unsigned char로 찍기)
+            // }
+            // std::cout << "\n";
 
             // 한 번에 GPU로 복사
             auto inputBatchBuf = inputPool.acquire(); // 32장 크기 버퍼
@@ -109,11 +109,11 @@ void consumerBatch(YoloTRT& trt,
             }
 
             // ★ 복사된 값 확인 (디버깅용) ★
-            std::cout << "CPU Output[0..5]: ";
-            for (int i = 0; i < 6; ++i) {
-                std::cout << cpuOutput[i] << " ";
-            }
-            std::cout << "\n";
+            // std::cout << "CPU Output[0..5]: ";
+            // for (int i = 0; i < 6; ++i) {
+            //     std::cout << cpuOutput[i] << " ";
+            // }
+            // std::cout << "\n";
 
             // 후처리 (배치 결과 파싱)
             for (int b = 0; b < actualBatchSize; ++b) {
@@ -126,11 +126,11 @@ void consumerBatch(YoloTRT& trt,
                     float score = cpuOutput[offset + 4];
                     float classId = static_cast<int>(cpuOutput[offset + 5]);
 
-                    if (score > 0.0f) {
-                        std::cout << "score: " << score;
-                    }
+                    // if (score > 0.0f) {
+                    //     std::cout << "score: " << score;
+                    // }
 
-                    if (score < 0.05f) {
+                    if (score < 0.25f) {
                         continue;
                     }
 
