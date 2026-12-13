@@ -99,10 +99,10 @@ void consumerBatch(YoloTRT& trt,
 
                     if (score < 0.25f) continue;
 
-                    int origX1 = static_cast<int>((x1 - results[b].padW) / pre.scale);
-                    int origY1 = static_cast<int>((y1 - results[b].padH) / pre.scale);
-                    int origX2 = static_cast<int>((x2 - results[b].padW) / pre.scale);
-                    int origY2 = static_cast<int>((y2 - results[b].padH) / pre.scale);
+                    int origX1 = static_cast<int>((x1 - results[b].padW) / results[b].scale);
+                    int origY1 = static_cast<int>((y1 - results[b].padH) / results[b].scale);
+                    int origX2 = static_cast<int>((x2 - results[b].padW) / results[b].scale);
+                    int origY2 = static_cast<int>((y2 - results[b].padH) / results[b].scale);
 
                     cv::rectangle(src, cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
                 }
