@@ -75,10 +75,10 @@ void YoloTRT::inferBatch(
     cudaStream_t stream, 
     int batchSize
 ) {
-    context.setOptimizationProfileAsync(0, stream);
-    
-    // 배치 크기를 Context에 설정
-    context.setInputShape(getInputName(), nvinfer1::Dims4{batchSize, 3, 640, 640});
+    // context.setOptimizationProfileAsync(0, stream);
+
+    // // 배치 크기를 Context에 설정
+    // context.setInputShape(getInputName(), nvinfer1::Dims4{batchSize, 3, 640, 640});
 
     context.setTensorAddress(getInputName(), inputBatchBuf.getData());
     context.setTensorAddress(getOutputName(), outputBatchBuf.getData());
