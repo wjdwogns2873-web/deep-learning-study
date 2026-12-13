@@ -55,14 +55,9 @@ void consumerBatch(YoloTRT& trt,
 
             auto results = preprocessor->processBatch(batch, 640, 640);
 
-            // std::string filename = "preprocess_result_0.jpg";
-            // cv::imwrite(filename, results[0].image);
-
-
             // 32장을 연속 메모리에 복사 (CPU)
             std::vector<float> hostInputBatch(batchInputSize);
             for (int i = 0; i < actualBatchSize; ++i) {
-                // std::memcpy(hostInputBatch.data() + i * 640 * 640 * 3, results[i].image.data, 640 * 640 * 3);
                 std::memcpy(
                     hostInputBatch.data() + i * 640 * 640 * 3, 
                     results[i].image.ptr<float>(), 
@@ -102,12 +97,6 @@ void consumerBatch(YoloTRT& trt,
             );
             cudaStreamSynchronize(stream);
 
-            // ★ 복사 후 에러 체크 ★
-            cudaError_t err = cudaGetLastError();
-            if (err != cudaSuccess) {
-                std::cerr << "복사 에러: " << cudaGetErrorString(err) << "\n";
-            }
-
             // ★ 복사된 값 확인 (디버깅용) ★
             // std::cout << "CPU Output[0..5]: ";
             // for (int i = 0; i < 6; ++i) {
@@ -126,10 +115,6 @@ void consumerBatch(YoloTRT& trt,
                     float score = cpuOutput[offset + 4];
                     float classId = static_cast<int>(cpuOutput[offset + 5]);
 
-                    // if (score > 0.0f) {
-                    //     std::cout << "score: " << score;
-                    // }
-
                     if (score < 0.25f) {
                         continue;
                     }
@@ -144,17 +129,17 @@ void consumerBatch(YoloTRT& trt,
             }
 
             // 후처리가 끝난 후
-            if (g_totalFrames.load() % 32 == 0) {
-                std::string filename = "result_" + std::to_string(g_totalFrames.load()) + ".jpg";
-                cv::imwrite(filename, batch[0]); // (예시: 배치의 첫 번째 이미지 저장)
-                std::cout << "저장 완료\n";
-            }
+            // if (g_totalFrames.load() % 32 == 0) {
+            //     std::string filename = "result_" + std::to_string(g_totalFrames.load()) + ".jpg";
+            //     cv::imwrite(filename, batch[0]); // (예시: 배치의 첫 번째 이미지 저장)
+            //     std::cout << "저장 완료\n";
+            // }
 
             auto t2 = std::chrono::high_resolution_clock::now();
             totalProcessTime += std::chrono::duration<double, std::milli>(t2 - t1).count();
             processedFrames += batch.size();
             g_totalFrames.fetch_add(batch.size());
-            std::cout << "g_totalFrames: " << g_totalFrames << "\n";
+            // std::cout << "g_totalFrames: " << g_totalFrames << "\n";
             batch.clear();
         }
     }
@@ -282,9 +267,6 @@ int main(int argc, char* argv[]) {
     }
     cap.release();
     std::cout << "프레임 로드 완료: " << frames.size() << "개\n";
-
-    std::cout << "frames[0] size: " << frames[0].cols << "x" << frames[0].rows << "\n";
-    cv::imwrite("original_frame_0.jpg", frames[0]);
 
 
     // 2. ★ 웜업 (Warm-up) ★
