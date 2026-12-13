@@ -49,7 +49,7 @@ void consumerBatch(YoloTRT& trt,
         }
 
         if (batch.size() == 32 || (g_isFinished.load() && !batch.empty())) {
-            std::cout << "배치 몇번?\n";
+            // std::cout << "배치 몇번?\n";
             auto t1 = std::chrono::high_resolution_clock::now();
             int actualBatchSize = batch.size();
 
@@ -110,11 +110,11 @@ void consumerBatch(YoloTRT& trt,
             }
 
             // 후처리가 끝난 후
-            if (g_totalFrames.load() % 50 == 0) {
-                std::string filename = "result_" + std::to_string(g_totalFrames.load()) + ".jpg";
-                cv::imwrite(filename, batch[0]); // (예시: 배치의 첫 번째 이미지 저장)
-                std::cout << "저장 완료\n";
-            }
+            // if (g_totalFrames.load() % 50 == 0) {
+            //     std::string filename = "result_" + std::to_string(g_totalFrames.load()) + ".jpg";
+            //     cv::imwrite(filename, batch[0]); // (예시: 배치의 첫 번째 이미지 저장)
+            //     std::cout << "저장 완료\n";
+            // }
 
             auto t2 = std::chrono::high_resolution_clock::now();
             totalProcessTime += std::chrono::duration<double, std::milli>(t2 - t1).count();
