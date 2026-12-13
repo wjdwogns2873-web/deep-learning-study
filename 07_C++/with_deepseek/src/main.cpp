@@ -55,6 +55,9 @@ void consumerBatch(YoloTRT& trt,
 
             auto results = preprocessor->processBatch(batch, 640, 640);
 
+            std::string filename = "preprocess_result_0.jpg";
+            cv::imwrite(filename, results[0].image);
+
 
             // 32장을 연속 메모리에 복사 (CPU)
             std::vector<unsigned char> hostInputBatch(batchInputSize);
