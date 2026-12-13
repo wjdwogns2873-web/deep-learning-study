@@ -87,6 +87,18 @@ void consumerBatch(YoloTRT& trt,
             );
             cudaStreamSynchronize(stream);
 
+            std::cout << "=== 첫 번째 배치 출력 확인 ===\n";
+            for (int j = 0; j < 5; ++j) {
+                int offset = 0 * 1000 * 6 + j * 6; // b=0, j번째
+                std::cout << "Box " << j << ": "
+                        << cpuOutput[offset + 0] << ", "
+                        << cpuOutput[offset + 1] << ", "
+                        << cpuOutput[offset + 2] << ", "
+                        << cpuOutput[offset + 3] << ", "
+                        << "score: " << cpuOutput[offset + 4] << ", "
+                        << "class: " << cpuOutput[offset + 5] << "\n";
+            }
+
             // 후처리 (배치 결과 파싱)
             for (int b = 0; b < actualBatchSize; ++b) {
                 for (int j = 0; j < 1000; ++j) {
@@ -111,7 +123,7 @@ void consumerBatch(YoloTRT& trt,
                     int origX2 = static_cast<int>((x2 - results[b].padW) / results[b].scale);
                     int origY2 = static_cast<int>((y2 - results[b].padH) / results[b].scale);
 
-                    cv::rectangle(results[b].image, cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
+                    cv::rectangle(batch[b], cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
                 }
             }
 
