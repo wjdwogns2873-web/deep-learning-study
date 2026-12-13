@@ -67,3 +67,21 @@ void YoloTRT::infer(nvinfer1::IExecutionContext& context, GpuBuffer& inputBuf, G
     // 스트림 동기화 (추론이 끝날 때까지 대기)
     cudaStreamSynchronize(stream);
 }
+
+void YoloTRT::inferBatch(
+    nvinfer1::IExecutionContext& context, 
+    GpuBuffer& inputBatchBuf, 
+    GpuBuffer& outputBatchBuf, 
+    cudaStream_t stream, 
+    int batchSize
+) {
+    // 배치 크기를 Context에 설정
+    context.setInputShape(getInputName(), nvinfer1::Dims4{batchSize, 3, 640, 640});
+
+    context.setTensorAddress(getInputName(), inputBatchBuf.getData());
+    context.setTensorAddress(outputName(), outputBatchBuf.getData());
+
+    bool success = context.enqueueV3(stream);
+    if (!success) std::cerr << "배치 추론 실패\n";
+    cudaStreamSynchronize(stream);
+}

@@ -31,6 +31,13 @@ void consumerBatch(YoloTRT& trt,
     std::vector<cv::Mat> batch;
     batch.reserve(32);
 
+
+    // 연속 메모리 버퍼 (CPU)
+    size_t batchInputSize = 32 * 640 * 640 * 3;
+    size_t batchOutputSize = 32 * 1000 * 6;
+
+
+
     cv::Mat src;
     double totalProcessTime = 0.0;
     int processedFrames = 0;
@@ -43,27 +50,52 @@ void consumerBatch(YoloTRT& trt,
 
         if (batch.size() == 32 || (g_isFinished.load() && !batch.empty())) {
             auto t1 = std::chrono::high_resolution_clock::now();
+            int actualBatchSize = batch.size();
 
             auto results = preprocessor->processBatch(batch, 640, 640);
 
-            for (size_t i = 0; i < results.size(); ++i) {
-                PreprocessResult pre = results[i];
-                auto inputBuf = inputPool.acquire();
-                auto outputBuf = outputPool.acquire();
-                Preprocessor::copyToGpu(results[i].image, *inputBuf, stream);
-                trt.infer(*context, *inputBuf, *outputBuf, stream);
 
-                std::vector<float> cpuOutput(300 * 6);
-                cudaMemcpyAsync(cpuOutput.data(), outputBuf->getData(), cpuOutput.size() * sizeof(float), cudaMemcpyDeviceToHost, stream);
-                cudaStreamSynchronize(stream);
+            // 32장을 연속 메모리에 복사 (CPU)
+            std::vector<unsigned char> hostInputBatch(batchInputSize);
+            for (int i = 0; i < actualBatchSize; ++i) {
+                std::memcpy(hostInputBatch.data() + i * 640 * 640 * 3, results[i].image.data, 640 * 640 * 3);
+            }
 
-                for (int j = 0; j < 300; ++j) {
-                    float x1 = cpuOutput[j * 6 + 0];
-                    float y1 = cpuOutput[j * 6 + 1];
-                    float x2 = cpuOutput[j * 6 + 2];
-                    float y2 = cpuOutput[j * 6 + 3];
-                    float score = cpuOutput[j * 6 + 4];
-                    float classId = static_cast<int>(cpuOutput[j * 6 + 5]);
+            // 한 번에 GPU로 복사
+            auto inputBatchBuf = inputPool.acquire(); // 32장 크기 버퍼
+            cudaMemcpyAsync(
+                inputBatchBuf->getData(), 
+                hostInputBatch.data(), 
+                actualBatchSize * 640 * 640 * 3, 
+                cudaMemcpyHostToDevice, 
+                stream
+            );
+
+            // 배치 추론 (한 번에)
+            auto outputBatchBuf = outputPool.acquire();
+            trt.inferBatch(*context, *inputBatchBuf, *outputBatchBuf, stream, actualBatchSize);
+
+            // 결과 복사 (한 번에)
+            std::vector<float> cpuOutput(actualBatchSize * 1000 * 6);
+            cudaMemcpyAsync(
+                cpuOutput.data(), 
+                outputBatchBuf->getData(), 
+                cpuOutput.size() * sizeof(float), 
+                cudaMemcpyDeviceToHost, 
+                stream
+            );
+            cudaStreamSynchronize(stream);
+
+            // 후처리 (배치 결과 파싱)
+            for (int b = 0; b < actualBatchSize; ++b) {
+                for (int j = 0; j < 1000; ++j) {
+                    int offset = b * 1000 * 6 + j * 6;
+                    float x1 = cpuOutput[offset + 0];
+                    float y1 = cpuOutput[offset + 1];
+                    float x2 = cpuOutput[offset + 2];
+                    float y2 = cpuOutput[offset + 3];
+                    float score = cpuOutput[offset + 4];
+                    float classId = static_cast<int>(cpuOutput[offset + 5]);
 
                     if (score < 0.25f) continue;
 
@@ -75,6 +107,7 @@ void consumerBatch(YoloTRT& trt,
                     cv::rectangle(src, cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
                 }
             }
+
             auto t2 = std::chrono::high_resolution_clock::now();
             totalProcessTime += std::chrono::duration<double, std::milli>(t2 - t1).count();
             processedFrames += batch.size();
@@ -185,12 +218,15 @@ int main(int argc, char* argv[]) {
     std::string enginePath = "/content/drive/MyDrive/tools/yolov8n_rebuilt.engine";
     YoloTRT trt(enginePath, w, h);
 
-    size_t inputSize = w * h * 3 * sizeof(float);
+    // size_t inputSize = w * h * 3 * sizeof(float);
     // size_t outputSize = (4 + numClasses) * 8400 * sizeof(float);
-    size_t outputSize = 300 * 6 * sizeof(float);
+    // size_t outputSize = 300 * 6 * sizeof(float);
+    
+    size_t inputBatchSize = 32 * 640 * 640 * 3 * sizeof(float);
+    size_t outputBatchSize = 32 * 1000 * 6 * sizeof(float);
 
-    BufferPool inputPool(6, inputSize);
-    BufferPool outputPool(6, outputSize);
+    BufferPool inputPool(2, inputBatchSize);
+    BufferPool outputPool(2, outputBatchSize);
 
     // 1. ★ 프레임 미리 로드 ★
     std::vector<cv::Mat> frames;
