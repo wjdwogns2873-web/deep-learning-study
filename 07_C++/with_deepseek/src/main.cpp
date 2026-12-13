@@ -241,17 +241,17 @@ int main(int argc, char* argv[]) {
 
 
     // 2. ★ 웜업 (Warm-up) ★
-    std::cout << "Warming up...\n";
-    auto context = trt.createContext();
-    cudaStream_t stream = trt.createStream();
-    for (int i = 0; i < 10; ++i) {
-        PreprocessResult pre = preprocessor->process(frames[0], 640, 640);
-        auto inputBuf = inputPool.acquire();
-        auto outputBuf = outputPool.acquire();
-        Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
-        trt.infer(*context, *inputBuf, *outputBuf, stream);
-        cudaStreamSynchronize(stream);
-    }
+    // std::cout << "Warming up...\n";
+    // auto context = trt.createContext();
+    // cudaStream_t stream = trt.createStream();
+    // for (int i = 0; i < 10; ++i) {
+    //     PreprocessResult pre = preprocessor->process(frames[0], 640, 640);
+    //     auto inputBuf = inputPool.acquire();
+    //     auto outputBuf = outputPool.acquire();
+    //     Preprocessor::copyToGpu(pre.image, *inputBuf, stream);
+    //     trt.infer(*context, *inputBuf, *outputBuf, stream);
+    //     cudaStreamSynchronize(stream);
+    // }
 
 
     std::thread workerThread;
