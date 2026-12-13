@@ -105,7 +105,7 @@ void consumerBatch(YoloTRT& trt,
                     int origX2 = static_cast<int>((x2 - results[b].padW) / results[b].scale);
                     int origY2 = static_cast<int>((y2 - results[b].padH) / results[b].scale);
 
-                    cv::rectangle(results[b], cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
+                    cv::rectangle(results[b].image, cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
                 }
             }
 
