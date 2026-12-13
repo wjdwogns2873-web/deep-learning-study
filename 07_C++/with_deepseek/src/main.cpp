@@ -98,11 +98,12 @@ void consumerBatch(YoloTRT& trt,
                     float score = cpuOutput[offset + 4];
                     float classId = static_cast<int>(cpuOutput[offset + 5]);
 
-                    std::cout << "score: " << score;
+                    if (score > 0.0f) {
+                        std::cout << "score: " << score;
+                    }
 
                     if (score < 0.05f) {
                         continue;
-                    } else {
                     }
 
                     int origX1 = static_cast<int>((x1 - results[b].padW) / results[b].scale);
