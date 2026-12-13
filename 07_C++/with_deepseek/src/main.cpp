@@ -60,9 +60,14 @@ void consumerBatch(YoloTRT& trt,
 
 
             // 32장을 연속 메모리에 복사 (CPU)
-            std::vector<unsigned char> hostInputBatch(batchInputSize);
+            std::vector<float> hostInputBatch(batchInputSize / sizeof(float));
             for (int i = 0; i < actualBatchSize; ++i) {
-                std::memcpy(hostInputBatch.data() + i * 640 * 640 * 3, results[i].image.data, 640 * 640 * 3);
+                // std::memcpy(hostInputBatch.data() + i * 640 * 640 * 3, results[i].image.data, 640 * 640 * 3);
+                std::memcpy(
+                    hostInputBatch.data() + i * 640 * 640 * 3, 
+                    results[i].image.ptr<float>(), 
+                    640 * 640 * 3 * sizeof(float) // ★ float 크기 ★
+                );
             }
 
             std::cout << "Input data[0..5]: ";
@@ -76,7 +81,8 @@ void consumerBatch(YoloTRT& trt,
             cudaMemcpyAsync(
                 inputBatchBuf->getData(), 
                 hostInputBatch.data(), 
-                actualBatchSize * 640 * 640 * 3, 
+                // actualBatchSize * 640 * 640 * 3, 
+                actualBatchSize * 640 * 640 * 3 * sizeof(float), 
                 cudaMemcpyHostToDevice, 
                 stream
             );

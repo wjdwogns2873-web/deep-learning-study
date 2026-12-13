@@ -74,8 +74,9 @@ std::vector<PreprocessResult> GpuPreprocessorBatch::processBatch(const std::vect
         scale, padW, padH, batchSize
     );
 
-    cv::Mat padded(targetH * batchSize, targetW, CV_8UC3); // 배치를 세로로 이어붙임
-    cudaMemcpyAsync(padded.data, d_dst_, batchSize * targetW * targetH * 3, cudaMemcpyDeviceToHost, stream_);
+    // cv::Mat padded(targetH * batchSize, targetW, CV_8UC3); // 배치를 세로로 이어붙임
+    cv::Mat padded(targetH * batchSize, targetW, CV_32UC3); // 배치를 세로로 이어붙임
+    cudaMemcpyAsync(padded.data, d_dst_, batchSize * targetW * targetH * 3 * sizeof(float), cudaMemcpyDeviceToHost, stream_);
     cudaStreamSynchronize(stream_);
 
     for (int i = 0; i < batchSize; ++i) {
