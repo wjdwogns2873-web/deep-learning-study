@@ -287,6 +287,7 @@ int main(int argc, char* argv[]) {
     std::cout << "프레임 로드 완료: " << frames.size() << "개\n";
 
     std::cout << "frames[0] size: " << frames[0].cols << "x" << frames[0].rows << "\n";
+    cv::imwrite("original_frame_0.jpg", frames[0]);
 
 
     // 2. ★ 웜업 (Warm-up) ★

@@ -56,9 +56,6 @@ std::vector<PreprocessResult> GpuPreprocessorBatch::processBatch(const std::vect
     int srcH = srcBatch[0].rows;
     int batchSize = srcBatch.size();
 
-    std::cout << "srcW: " << srcW << ", srcH: " << srcH << "\n";
-    std::cout << "srcBatch[0].cols: " << srcBatch[0].cols << ", srcBatch[0].rows: " << srcBatch[0].rows << "\n";
-
     for (int i = 0; i < batchSize; ++i) {
         cudaMemcpyAsync(d_src_ + i * srcW * srcH * 3, srcBatch[i].data, srcW * srcH * 3, cudaMemcpyHostToDevice, stream_);
     }
