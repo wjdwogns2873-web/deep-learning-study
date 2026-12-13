@@ -61,6 +61,12 @@ void consumerBatch(YoloTRT& trt,
             for (int i = 0; i < actualBatchSize; ++i) {
                 std::memcpy(hostInputBatch.data() + i * 640 * 640 * 3, results[i].image.data, 640 * 640 * 3);
             }
+            
+            std::cout << "Input data[0..5]: ";
+            for (int i = 0; i < 6; ++i) {
+                std::cout << (int)hostInputBatch[i] << " "; // (unsigned char로 찍기)
+            }
+            std::cout << "\n";
 
             // 한 번에 GPU로 복사
             auto inputBatchBuf = inputPool.acquire(); // 32장 크기 버퍼
@@ -87,17 +93,30 @@ void consumerBatch(YoloTRT& trt,
             );
             cudaStreamSynchronize(stream);
 
-            std::cout << "=== 첫 번째 배치 출력 확인 ===\n";
-            for (int j = 0; j < 5; ++j) {
-                int offset = 0 * 1000 * 6 + j * 6; // b=0, j번째
-                std::cout << "Box " << j << ": "
-                        << cpuOutput[offset + 0] << ", "
-                        << cpuOutput[offset + 1] << ", "
-                        << cpuOutput[offset + 2] << ", "
-                        << cpuOutput[offset + 3] << ", "
-                        << "score: " << cpuOutput[offset + 4] << ", "
-                        << "class: " << cpuOutput[offset + 5] << "\n";
+            // ★ 복사 후 에러 체크 ★
+            cudaError_t err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                std::cerr << "복사 에러: " << cudaGetErrorString(err) << "\n";
             }
+
+            // ★ 복사된 값 확인 (디버깅용) ★
+            std::cout << "CPU Output[0..5]: ";
+            for (int i = 0; i < 6; ++i) {
+                std::cout << cpuOutput[i] << " ";
+            }
+            std::cout << "\n";
+
+            // std::cout << "=== 첫 번째 배치 출력 확인 ===\n";
+            // for (int j = 0; j < 5; ++j) {
+            //     int offset = 0 * 1000 * 6 + j * 6; // b=0, j번째
+            //     std::cout << "Box " << j << ": "
+            //             << cpuOutput[offset + 0] << ", "
+            //             << cpuOutput[offset + 1] << ", "
+            //             << cpuOutput[offset + 2] << ", "
+            //             << cpuOutput[offset + 3] << ", "
+            //             << "score: " << cpuOutput[offset + 4] << ", "
+            //             << "class: " << cpuOutput[offset + 5] << "\n";
+            // }
 
             // 후처리 (배치 결과 파싱)
             for (int b = 0; b < actualBatchSize; ++b) {

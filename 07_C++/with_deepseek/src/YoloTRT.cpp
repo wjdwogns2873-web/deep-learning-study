@@ -82,6 +82,13 @@ void YoloTRT::inferBatch(
     context.setTensorAddress(getOutputName(), outputBatchBuf.getData());
 
     bool success = context.enqueueV3(stream);
-    if (!success) std::cerr << "배치 추론 실패\n";
+    if (!success) {
+        std::cerr << "배치 추론 실패\n";
+        std::cerr << "Error: " << cudaGetErrorString(cudaGetLastError()) << "\n";
+    }
     cudaStreamSynchronize(stream);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        std::cerr << "CUDA Error" << cudaGetErrorString(err) << "\n";
+    }
 }
