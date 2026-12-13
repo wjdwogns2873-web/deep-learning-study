@@ -60,7 +60,7 @@ void consumerBatch(YoloTRT& trt,
 
 
             // 32장을 연속 메모리에 복사 (CPU)
-            std::vector<float> hostInputBatch(batchInputSize / sizeof(float));
+            std::vector<float> hostInputBatch(batchInputSize);
             for (int i = 0; i < actualBatchSize; ++i) {
                 // std::memcpy(hostInputBatch.data() + i * 640 * 640 * 3, results[i].image.data, 640 * 640 * 3);
                 std::memcpy(
@@ -114,18 +114,6 @@ void consumerBatch(YoloTRT& trt,
                 std::cout << cpuOutput[i] << " ";
             }
             std::cout << "\n";
-
-            // std::cout << "=== 첫 번째 배치 출력 확인 ===\n";
-            // for (int j = 0; j < 5; ++j) {
-            //     int offset = 0 * 1000 * 6 + j * 6; // b=0, j번째
-            //     std::cout << "Box " << j << ": "
-            //             << cpuOutput[offset + 0] << ", "
-            //             << cpuOutput[offset + 1] << ", "
-            //             << cpuOutput[offset + 2] << ", "
-            //             << cpuOutput[offset + 3] << ", "
-            //             << "score: " << cpuOutput[offset + 4] << ", "
-            //             << "class: " << cpuOutput[offset + 5] << "\n";
-            // }
 
             // 후처리 (배치 결과 파싱)
             for (int b = 0; b < actualBatchSize; ++b) {

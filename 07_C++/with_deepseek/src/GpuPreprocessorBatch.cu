@@ -18,19 +18,19 @@ __global__ void batchLetterboxKernel(
     int srcY = (y - padH) / scale;
 
     int srcOffset = batchIdx * srcW * srcH * 3;
-    int dstOffset = batchIdx * dstW * dstH * 3;
-
-    int dstIdx = dstOffset + (y * dstW + x) * 3;
+    int dstOffset = batchIdx * 3 * dstW * dstH; // 배치당 전체 크기
+    int channelSize = dstW * dstH;
+    int pixelIdx = y * dstW + x;
 
     if (srcX >= 0 && srcX < srcW && srcY >= 0 && srcY < srcH) {
         int srcIdx = srcOffset + (srcY * srcW + srcX) * 3;
-        dstBatch[dstIdx]     = static_cast<float>(srcBatch[srcIdx + 2]) / 255.0f; // R
-        dstBatch[dstIdx + 1] = static_cast<float>(srcBatch[srcIdx + 1]) / 255.0f; // G
-        dstBatch[dstIdx + 2] = static_cast<float>(srcBatch[srcIdx]) / 255.0f;     // B
+        dstBatch[dstOffset + 0 * channelSize + pixelIdx] = static_cast<float>(srcBatch[srcIdx + 2]) / 255.0f; // R
+        dstBatch[dstOffset + 1 * channelSize + pixelIdx] = static_cast<float>(srcBatch[srcIdx + 1]) / 255.0f; // G
+        dstBatch[dstOffset + 2 * channelSize + pixelIdx] = static_cast<float>(srcBatch[srcIdx]) / 255.0f;     // B
     } else {
-        dstBatch[dstIdx]     = 114.0f / 255.0f;
-        dstBatch[dstIdx + 1] = 114.0f / 255.0f;
-        dstBatch[dstIdx + 2] = 114.0f / 255.0f;
+        dstBatch[dstOffset + 0 * channelSize + pixelIdx] = 114.0f / 255.0f;
+        dstBatch[dstOffset + 1 * channelSize + pixelIdx] = 114.0f / 255.0f;
+        dstBatch[dstOffset + 2 * channelSize + pixelIdx] = 114.0f / 255.0f;
     }
 }
 
