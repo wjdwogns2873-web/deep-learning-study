@@ -98,7 +98,7 @@ void consumerBatch(YoloTRT& trt,
                     float score = cpuOutput[offset + 4];
                     float classId = static_cast<int>(cpuOutput[offset + 5]);
 
-                    if (score < 0.25f) continue;
+                    if (score < 0.05f) continue;
 
                     int origX1 = static_cast<int>((x1 - results[b].padW) / results[b].scale);
                     int origY1 = static_cast<int>((y1 - results[b].padH) / results[b].scale);
