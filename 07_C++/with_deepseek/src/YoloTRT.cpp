@@ -79,7 +79,7 @@ void YoloTRT::inferBatch(
     context.setInputShape(getInputName(), nvinfer1::Dims4{batchSize, 3, 640, 640});
 
     context.setTensorAddress(getInputName(), inputBatchBuf.getData());
-    context.setTensorAddress(outputName(), outputBatchBuf.getData());
+    context.setTensorAddress(getOutputName(), outputBatchBuf.getData());
 
     bool success = context.enqueueV3(stream);
     if (!success) std::cerr << "배치 추론 실패\n";
