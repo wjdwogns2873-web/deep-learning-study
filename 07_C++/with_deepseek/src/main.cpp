@@ -61,7 +61,7 @@ void consumerBatch(YoloTRT& trt,
             for (int i = 0; i < actualBatchSize; ++i) {
                 std::memcpy(hostInputBatch.data() + i * 640 * 640 * 3, results[i].image.data, 640 * 640 * 3);
             }
-            
+
             std::cout << "Input data[0..5]: ";
             for (int i = 0; i < 6; ++i) {
                 std::cout << (int)hostInputBatch[i] << " "; // (unsigned char로 찍기)
@@ -285,6 +285,8 @@ int main(int argc, char* argv[]) {
     }
     cap.release();
     std::cout << "프레임 로드 완료: " << frames.size() << "개\n";
+
+    std::cout << "frames[0] size: " << frames[0].cols << "x" << frames[0].rows << "\n";
 
 
     // 2. ★ 웜업 (Warm-up) ★
