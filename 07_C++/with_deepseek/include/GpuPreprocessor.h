@@ -7,7 +7,7 @@
 class GpuPreprocessorBatch : public IPreprocessor {
 private:
     unsigned char* d_src_ = nullptr; // 배치 입력 (32장)
-    unsigned char* d_dst_ = nullptr; // 배치 출력 (32장)
+    float* d_dst_ = nullptr; // 배치 출력 (32장)
     cudaStream_t stream_;
     int maxBatchSize_ = 32;
     int maxSrcW_ = 1920;

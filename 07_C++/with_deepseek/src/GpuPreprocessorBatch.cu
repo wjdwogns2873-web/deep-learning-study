@@ -5,7 +5,7 @@
 // 배치 커널 (batchIdx: 몇번째 이미지인지)
 __global__ void batchLetterboxKernel(
     const unsigned char* srcBatch, int srcW, int srcH, 
-    unsigned char* dstBatch, int dstW, int dstH, 
+    float* dstBatch, int dstW, int dstH, 
     float scale, int padW, int padH, int batchSize
 ) {
     // 3D 그리드: x(가로), y(세로), z(배치 인덱스)
@@ -26,19 +26,19 @@ __global__ void batchLetterboxKernel(
 
     if (srcX >= 0 && srcX < srcW && srcY >= 0 && srcY < srcH) {
         int srcIdx = srcOffset + (srcY * srcW + srcX) * 3;
-        dstBatch[dstIdx] = srcBatch[srcIdx + 2];
-        dstBatch[dstIdx + 1] = srcBatch[srcIdx + 1];
-        dstBatch[dstIdx + 2] = srcBatch[srcIdx];
+        dstBatch[dstIdx]     = static_cast<float>(srcBatch[srcIdx + 2]) / 255.0f;
+        dstBatch[dstIdx + 1] = static_cast<float>(srcBatch[srcIdx + 1]) / 255.0f;
+        dstBatch[dstIdx + 2] = static_cast<float>(srcBatch[srcIdx]) / 255.0f;
     } else {
-        dstBatch[dstIdx] = 114;
-        dstBatch[dstIdx + 1] = 114;
-        dstBatch[dstIdx + 2] = 114;
+        dstBatch[dstIdx]     = 114.0f / 255.0f;
+        dstBatch[dstIdx + 1] = 114.0f / 255.0f;
+        dstBatch[dstIdx + 2] = 114.0f / 255.0f;
     }
 }
 
 GpuPreprocessorBatch::GpuPreprocessorBatch() {
     cudaMalloc(&d_src_, maxBatchSize_ * maxSrcW_ * maxSrcH_ * 3);
-    cudaMalloc(&d_dst_, maxBatchSize_ * 640 * 640 * 3);
+    cudaMalloc(&d_dst_, maxBatchSize_ * 640 * 640 * 3 * sizeof(float));
     cudaStreamCreate(&stream_);
 }
 
