@@ -119,6 +119,8 @@ void consumerBatch(YoloTRT& trt,
             auto t2 = std::chrono::high_resolution_clock::now();
             totalProcessTime += std::chrono::duration<double, std::milli>(t2 - t1).count();
             processedFrames += batch.size();
+            g_totalFrames.fetch_add(batch.size());
+            std::cout << "g_totalFrames: " << g_totalFrames << "\n";
             batch.clear();
         }
     }
