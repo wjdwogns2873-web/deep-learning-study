@@ -8,7 +8,6 @@ __global__ void batchLetterboxKernel(
     float* dstBatch, int dstW, int dstH, 
     float scale, int padW, int padH, int batchSize
 ) {
-    // 3D 그리드: x(가로), y(세로), z(배치 인덱스)
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
     int batchIdx = blockIdx.z;
@@ -18,7 +17,6 @@ __global__ void batchLetterboxKernel(
     int srcX = (x - padW) / scale;
     int srcY = (y - padH) / scale;
 
-    // 배치별 오프셋 계산
     int srcOffset = batchIdx * srcW * srcH * 3;
     int dstOffset = batchIdx * dstW * dstH * 3;
 
@@ -26,9 +24,9 @@ __global__ void batchLetterboxKernel(
 
     if (srcX >= 0 && srcX < srcW && srcY >= 0 && srcY < srcH) {
         int srcIdx = srcOffset + (srcY * srcW + srcX) * 3;
-        dstBatch[dstIdx]     = static_cast<float>(srcBatch[srcIdx + 2]) / 255.0f;
-        dstBatch[dstIdx + 1] = static_cast<float>(srcBatch[srcIdx + 1]) / 255.0f;
-        dstBatch[dstIdx + 2] = static_cast<float>(srcBatch[srcIdx]) / 255.0f;
+        dstBatch[dstIdx]     = static_cast<float>(srcBatch[srcIdx + 2]) / 255.0f; // R
+        dstBatch[dstIdx + 1] = static_cast<float>(srcBatch[srcIdx + 1]) / 255.0f; // G
+        dstBatch[dstIdx + 2] = static_cast<float>(srcBatch[srcIdx]) / 255.0f;     // B
     } else {
         dstBatch[dstIdx]     = 114.0f / 255.0f;
         dstBatch[dstIdx + 1] = 114.0f / 255.0f;
@@ -38,6 +36,7 @@ __global__ void batchLetterboxKernel(
 
 GpuPreprocessorBatch::GpuPreprocessorBatch() {
     cudaMalloc(&d_src_, maxBatchSize_ * maxSrcW_ * maxSrcH_ * 3);
+    // ★ d_dst_는 float 크기로 할당 ★
     cudaMalloc(&d_dst_, maxBatchSize_ * 640 * 640 * 3 * sizeof(float));
     cudaStreamCreate(&stream_);
 }
@@ -74,14 +73,22 @@ std::vector<PreprocessResult> GpuPreprocessorBatch::processBatch(const std::vect
         scale, padW, padH, batchSize
     );
 
-    // cv::Mat padded(targetH * batchSize, targetW, CV_8UC3); // 배치를 세로로 이어붙임
-    cv::Mat padded(targetH * batchSize, targetW, CV_32FC3); // 배치를 세로로 이어붙임
-    cudaMemcpyAsync(padded.data, d_dst_, batchSize * targetW * targetH * 3 * sizeof(float), cudaMemcpyDeviceToHost, stream_);
+    // ★ Mat 타입을 CV_32FC3 (float)로 변경 ★
+    cv::Mat padded(targetH * batchSize, targetW, CV_32FC3); 
+    
+    // ★ 복사 크기에 sizeof(float) 곱하기 ★
+    cudaMemcpyAsync(
+        padded.data, 
+        d_dst_, 
+        batchSize * targetW * targetH * 3 * sizeof(float), 
+        cudaMemcpyDeviceToHost, 
+        stream_
+    );
     cudaStreamSynchronize(stream_);
 
     for (int i = 0; i < batchSize; ++i) {
         PreprocessResult res;
-        res.image = padded(cv::Rect(0, i * targetH, targetW, targetH)).clone(); // 각 이미지 추출
+        res.image = padded(cv::Rect(0, i * targetH, targetW, targetH)).clone();
         res.scale = scale;
         res.padW = padW;
         res.padH = padH;
