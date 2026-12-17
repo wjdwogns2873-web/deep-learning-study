@@ -1,10 +1,16 @@
 
-### 📊 Mutex vs Lock-Free 성능 비교
-두 가지 방식의 정밀도별 FPS 지표를 시각화한 결과입니다.
+### 📊 커널 코드(`.cu`)를 활용한 배치 추론 속도 비교
+커스텀 CUDA 커널부터 Pinned Memory, 더블 버퍼링까지 단계별로 병목을 해결하며 처리속도를 향상시킨 벤치마크 결과입니다.
 
-<img width="450" height="300" alt="image" src="https://github.com/user-attachments/assets/82c2a384-6eca-4ffa-b445-c94038c86a33" />
+| 단계 | 파이프라인 | 순수 GPU 파이프라인 FPS (비디오 디코딩 시간 제외) | 전체 파이프라인 FPS (비디오 디코딩 시간 포함) |
+| :--- | :--- | :---: | :---: |
+| 1 | 단일 처리(Batch: 1) + 2D 커널 | 143.06 FPS | 72.43 FPS |
+| 2 | 32장 배치 + 3D 커널 (Try 1) | 220.73 FPS | 64.46 FPS |
+| 3 | 32장 배치 + 3D 커널 + Pinned Memory (Try 2) | 275.02 FPS | 69.01 FPS |
+| 4 | 32장 배치 + 3D 커널 + Pinned Memory + 더블 버퍼링 | 270.59 FPS | 82.51 FPS |
 
-👉 [**Lock-Free 벤치마크 보고서 바로가기**](https://github.com/wjdwogns2873-web/deep-learning-study/blob/main/09_%EB%B2%A4%EC%B9%98%EB%A7%88%ED%81%AC_%EB%B3%B4%EA%B3%A0%EC%84%9C/07.C%2B%2B_Lock-Free%EB%B0%A9%EC%8B%9D_%EC%B6%94%EB%A1%A0%EC%86%8D%EB%8F%84_%EB%B9%84%EA%B5%90.md)
+
+👉 [**커널 코드 벤치마크 보고서 바로가기**](https://github.com/wjdwogns2873-web/deep-learning-study/blob/main/09_%EB%B2%A4%EC%B9%98%EB%A7%88%ED%81%AC_%EB%B3%B4%EA%B3%A0%EC%84%9C/12.%EC%BB%A4%EB%84%90%20%EC%BD%94%EB%93%9C%EB%A5%BC%20%ED%99%9C%EC%9A%A9%ED%95%9C%20%EB%B0%B0%EC%B9%98%20%EC%B6%94%EB%A1%A0%20%EC%86%8D%EB%8F%84%20%EB%B9%84%EA%B5%90.md)
 
 ---
 
