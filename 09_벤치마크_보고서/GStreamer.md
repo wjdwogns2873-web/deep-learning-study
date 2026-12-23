@@ -8,7 +8,7 @@
 
 
 
-GStreamer 개발 라이브러리와 먼저 구글 코랩에 GStreamer 플러그인을 설치합니다
+먼저 구글 코랩에 GStreamer 플러그인을 설치합니다. 이걸 설치해야 나중에 nvcc나 g++ 컴파일 시 <gst/gst.h> 헤더를 찾을 수 있습니다.
 ```python
 !apt-get update && apt-get install -y \
     libgstreamer1.0-dev \
@@ -20,3 +20,10 @@ GStreamer 개발 라이브러리와 먼저 구글 코랩에 GStreamer 플러그�
     gstreamer1.0-libav \
     gstreamer1.0-tools
 ```
+
+---
+
+다음은 GStreamer의 핵심 3요소입니다.
+1. Element (요소): 파이프라인을 구성하는 블록입니다. 데이터를 만드는 Source, 변환하는 Filter/Decoder, 최종 목적지인 Sink로 나뉩니다.
+2. Pad: Element와 Element를 연결하는 입출력 단자입니다. (`!` 기호로 연결합니다)
+3. Caps (Capabilities): Pad 사이를 흐르는 데이터의 규격(해상도, FPS, 픽셀 포맷 등)을 강제하는 필터입니다.
