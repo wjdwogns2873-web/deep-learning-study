@@ -1,5 +1,3 @@
-(계속 작성중..)
-
 안녕하세요. 오늘은 `cv::VideoCapture` 대신 GStreamer를 사용해서 비디오 디코딩을 해볼 예정입니다.
 
 `cv::VideoCapture`는 CPU 기반으로 동작하며, 내부 버퍼 제어가 어렵고 RTSP/멀티채널 스트리밍 시 병목이나 지연이 발생하기 쉽습니다.
@@ -276,7 +274,7 @@ void GstCapture::release() {
 3. `DynamicBatcher`와 `main_obj.cpp` 변경점
 
 ㅇ `main_obj.cpp` 맨 윗줄에 `gst_init(nullptr, nullptr)` 추가
-ㅇ `DynamicBatcher.h`에서 `std::vector<cv::VideoCapture> caps_`를 `std::vector<GstCapture> cpas_`로 변경
+ㅇ `DynamicBatcher.h`에서 `std::vector<cv::VideoCapture> caps_`를 `std::vector<GstCapture> caps_`로 변경
 
 
 <details>
@@ -506,15 +504,15 @@ CAM 2 Save Completed
 [Debug b=1] x1=0 y1=0 score=0 cls=0
 ```
 
-네. 두 번째 배치(b=1)일 때는 아무런 값도 없습니다. 원인은.. nms=True가 batch=1로 고정되어 export된 것입니다.
+네. 두 번째 배치(b=1)일 때는 아무런 값도 없습니다. 원인은.. `nms=True`가 batch=1로 고정되어 export된 것입니다.
 
-Ultralytics에서 `yolo export model=yolov8n.pt format=onnx nms=True dynamic=True`를 할 때, 일부 버전에서는 nms=True 모듈 내부의 batch 연산이 batch=1로 하드코딩되어 export됩니다.
+Ultralytics에서 `yolo export model=yolov8n.pt format=onnx nms=True dynamic=True`를 할 때, 일부 버전에서는 `nms=True` 모듈 내부의 batch 연산이 batch=1로 하드코딩되어 export됩니다.
 
 그러니 첫 번째 배치(b=0)만 제대로 읽고, 뒤에 몇개의 프레임이 있든 간에 무시가 되어버립니다.
 
 ---
 
-이를 해결하기 위해서 nms=True로 ONNX export한 뒤에 엔진을 다시 생성해야 합니다.
+이를 해결하기 위해서 `nms=False`로 ONNX export한 뒤에 엔진을 다시 생성해야 합니다.
 
 실무 TensorRT 동적 배칭 파이프라인에서는 `nms=True`를 쓰지 않고, `nms=False`로 (batch, 84, 8400)을 받은 뒤 `cv::dnn::NMSBoxes`로 후처리하는 것이 정석이라고 합니다.
 
@@ -643,12 +641,12 @@ void YoloTRT::inferAndDraw(MultiStreamBatchSlot* slot, float confThresh) {
 
 전체 합산 FPS는 80 후반대로, 전에 비해 약 10FPS 상승했습니다. 
 
-일단.. 전에는 nms=True가 가진 문제를 인지하지 못하고 사용했는데, 이 nms=True 작업이 빠지면서, 
+일단.. 전에는 `nms=True`가 가진 문제를 인지하지 못하고 사용했는데, 이 `nms=True` 작업이 빠지면서, 
 
 (1, 1000, 6) 이 (batch, 84, 8400)로 바뀌면서 연산량이 늘어난 것으로 보입니다.
 
 예전엔 사실상 1장의 분량만 처리했지만, 지금은 batch 사이즈만큼의 분량을 정직하게 처리하다 보니, 순수 GPU 처리속도는 조금 느려진 것입니다.
 
-그리고 오히려 전체 합산 FPS가 빨라졌다는건 좋은 징조인데, cv::VideoCapture로 디코딩하는 것보다 GStreamer 디코딩 속도가 훨씬 빠르다는 것을 보여줍니다.
+그리고 오히려 전체 합산 FPS가 빨라졌다는건 좋은 징조인데, `cv::VideoCapture`로 디코딩하는 것보다 GStreamer 디코딩 속도가 훨씬 빠르다는 것을 보여줍니다.
 
 ---
