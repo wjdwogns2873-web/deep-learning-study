@@ -417,5 +417,238 @@ void DynamicBatcher::producerLoop(int camId) {
 
 근데, 문제가 생겼습니다. CAM0은 네모박스가 그려져 있는데 CAM1~3은 전혀 없습니다.
 
+<img width="250" height="140" alt="image" src="https://github.com/user-attachments/assets/60b1c91b-974e-4a46-b801-20b1b493f280" />
+<img width="250" height="140" alt="image" src="https://github.com/user-attachments/assets/5f97e000-1e53-4af8-91e6-48c68244c62b" />
+<img width="250" height="140" alt="image" src="https://github.com/user-attachments/assets/9ca92e11-5a2f-45e1-87b1-c8117a872bcb" />
+<img width="250" height="140" alt="image" src="https://github.com/user-attachments/assets/97af7968-9efc-4569-bd5c-53547f74ef71" />
 
+후처리할 때 프레임에 네모박스가 잘못 그려진 것으로 추측합니다. 그래서 후처리 코드를 함께 보겠습니다.
 
+### YoloTRT.cpp
+```cpp
+void YoloTRT::inferAndDraw(MultiStreamBatchSlot* slot, float confThresh) {
+    ...
+    const float* outPtr = h_pinnedOutputBatch_.get();
+    for (int b = 0; b < actualBatch; ++b) {
+        for (int i = 0; i < 1000; ++i) {
+            int offset = (b * 1000 + i) * 6;
+            float score = outPtr[offset + 4];
+            if (score < confThresh) break;
+
+            int origX1 = static_cast<int>((outPtr[offset + 0] - padW_) / scale_);
+            int origY1 = static_cast<int>((outPtr[offset + 1] - padH_) / scale_);
+            int origX2 = static_cast<int>((outPtr[offset + 2] - padW_) / scale_);
+            int origY2 = static_cast<int>((outPtr[offset + 3] - padH_) / scale_);
+
+            cv::rectangle(slot->frames[b], cv::Rect(origX1, origY1, origX2 - origX1, origY2 - origY1), cv::Scalar(0, 255, 0), 2);
+        }
+    }
+}
+```
+
+### main_obj.ccpp
+```cpp
+int main() {
+    ...
+    while (MultiStreamBatchSlot* slot = batcher.popFilledBatch()) {
+        auto tGpuStart = std::chrono::high_resolution_clock::now();
+        detector.inferAndDraw(slot);
+        auto tGpuEnd = std::chrono::high_resolution_clock::now();
+
+        pureGpuMs += std::chrono::duration<double, std::milli>(tGpuEnd - tGpuStart).count();
+
+        // 검증용 이미지 1장씩 저장
+        for (int b = 0; b < slot->actualBatch; ++b) {
+            int camId = slot->streamIds[b];
+            if (!camSaved[camId]) {
+                cv::putText(slot->frames[b], "CAM " + std::to_string(camId), cv::Point(30, 60), 
+                            cv::FONT_HERSHEY_SIMPLEX, 1.5, cv::Scalar(0, 255, 255), 3);
+                cv::imwrite("cam" + std::to_string(camId) + ".jpg", slot->frames[b]);
+                std::cout << "CAM " << std::to_string(camId) << " Save Completed\n";
+                camSaved[camId] = true;
+            }
+        }
+
+        totalFrames += slot->actualBatch;
+        totalBatches++;
+
+        batcher.releaseBatch(slot);
+    }
+}
+```
+
+분명히 후처리 코드(`YoloTRT.cpp`)에서 좌표에 맞게 그리기 작업(`rectangle`)을 한 뒤에 main에서 해당 프레임에 `putText`을 하고 나서, 
+
+`cv::imwrite`를 통해 이미지를 저장했습니다.
+
+근데, CAM0만 그리기 작업이 완료되고 그 이후의 CAM1~3은 완료되지 않았다면 두 번째 배치(b=1)부터 오프셋이 잘못 설정되었을 확률이 높습니다. (0번 카메라 스레드부터 실행하므로, 일반적으로 0번 카메라가 생성하는 샘플이 보통 첫 번째 배치(b=0)가 됩니다.)
+
+그래서 아래와 같은 방법으로 디버깅을 해보았습니다. 두 번째 배치(b=1)의 값을 찾는 과정입니다.
+
+```cpp
+if (actualBatch >= 2 && totalBatches == 0) {
+    std::cout << "[Debug b=1] x1=" << outPtr[6000] << " y1=" << outPtr[6001] 
+              << " score=" << outPtr[6004] << " cls=" << outPtr[6005] << "\n";
+}
+```
+
+nms=True로 한 뒤에 export한 엔진이라서 출력의 shape이 (batch, 1000, 6)이라고 알고 있었습니다.
+
+하지만 결과는 아래와 같습니다.
+
+```text
+[Debug b=1] x1=0 y1=0 score=0 cls=0
+CAM 0 Save Completed
+CAM 3 Save Completed
+CAM 1 Save Completed
+CAM 2 Save Completed
+[Debug b=1] x1=0 y1=0 score=0 cls=0
+[Debug b=1] x1=0 y1=0 score=0 cls=0
+```
+
+네. 두 번째 배치(b=1)일 때는 아무런 값도 없습니다. 원인은.. nms=True가 batch=1로 고정되어 export된 것입니다.
+
+Ultralytics에서 `yolo export model=yolov8n.pt format=onnx nms=True dynamic=True`를 할 때, 일부 버전에서는 nms=True 모듈 내부의 batch 연산이 batch=1로 하드코딩되어 export됩니다.
+
+그러니 첫 번째 배치(b=0)만 제대로 읽고, 뒤에 몇개의 프레임이 있든 간에 무시가 되어버립니다.
+
+---
+
+이를 해결하기 위해서 nms=True로 ONNX export한 뒤에 엔진을 다시 생성해야 합니다.
+
+실무 TensorRT 동적 배칭 파이프라인에서는 `nms=True`를 쓰지 않고, `nms=False`로 (batch, 84, 8400)을 받은 뒤 `cv::dnn::NMSBoxes`로 후처리하는 것이 정석이라고 합니다.
+
+1단계: nms=False로 동적 배치 ONNX 생성
+```python
+!yolo export model=yolov8n.pt format=onnx dynamic=True nms=False simplify=True
+```
+
+2단계: trtexec로 batch 1~32 동적 배치 TensorRT 엔진 빌드
+```python
+!find / -name "trtexec" 2>/dev/null
+
+!/usr/bin/trtexec \
+    --onnx=yolov8n.onnx \
+    --saveEngine=/content/drive/MyDrive/tools/yolov8n_batch32_nonms.engine \
+    --minShapes=images:1x3x640x640 \
+    --optShapes=images:16x3x640x640 \
+    --maxShapes=images:32x3x640x640
+```
+
+이렇게 하면 저희가 원하는 동적 배칭 (batch, 84, 8400)을 뱉는 엔진을 가져올 수 있습니다.
+
+---
+
+얻은 엔진을 바탕으로, 파일에 몇군데 수정할 곳이 있습니다.
+
+### YoloTRT.cpp -> YoloTRT::init
+```cpp
+// singleOutputBytes_ = 1000 * 6;
+singleOutputBytes_ = 84 * 8400;
+```
+
+### YoloTRT.cpp -> YoloTRT::inferAndDraw
+```cpp
+void YoloTRT::inferAndDraw(MultiStreamBatchSlot* slot, float confThresh) {
+    int actualBatch = slot->actualBatch;
+
+    cudaMemcpyAsync(d_srcBatch_.get(), slot->h_pinnedSrc.get(), actualBatch * singleSrcBytes_ * sizeof(unsigned char), cudaMemcpyHostToDevice, streamGuard_.stream);
+    launchLetterboxBatch(d_srcBatch_.get(), srcW_, srcH_, d_dstBatch_.get(), dstW_, dstH_, scale_, padW_, padH_, actualBatch, streamGuard_.stream);
+    
+    context_->setInputShape(inputName_, nvinfer1::Dims4{actualBatch, 3, dstH_, dstW_});
+    context_->enqueueV3(streamGuard_.stream);
+
+    cudaMemcpyAsync(h_pinnedOutputBatch_.get(), d_outputBatch_.get(), actualBatch * singleOutputBytes_ * sizeof(float), cudaMemcpyDeviceToHost, streamGuard_.stream);
+    cudaStreamSynchronize(streamGuard_.stream);
+
+    const float* outPtr = h_pinnedOutputBatch_.get();
+    const int numAnchors = 8400;
+    const int numClasses = 80;
+    const float nmsThresh = 0.45f;
+
+    // 각 배치(b = 0 ~ actualBatch-1)마다 독립적으로 후처리 및 NMS 수행
+    for (int b = 0; b < actualBatch; ++b) {
+        const float* batchOut = outPtr + b * (84 * numAnchors);
+
+        std::vector<cv::Rect> boxes;
+        std::vector<float> scores;
+        std::vector<int> classIds;
+
+        // 8400개의 앵커(열) 순회
+        for (int a = 0; a < numAnchors; ++a) {
+            // 4행 ~ 83행 중 가장 높은 클래스 점수 찾기
+            float maxScore = 0.0f;
+            int bestClass = -1;
+            for (int c = 0; c < numClasses; ++c) {
+                float score = batchOut[(4 + c) * numAnchors + a];
+                if (score > maxScore) {
+                    maxScore = score;
+                    bestClass = c;
+                }
+            }
+
+            if (maxScore >= confThresh) {
+                float cx = batchOut[0 * numAnchors + a];
+                float cy = batchOut[1 * numAnchors + a];
+                float w  = batchOut[2 * numAnchors + a];
+                float h  = batchOut[3 * numAnchors + a];
+
+                // 640x640 레터박스 좌표를 원본(1920x1080) 좌표로 역변환
+                int origX1 = static_cast<int>(((cx - w * 0.5f) - padW_) / scale_);
+                int origY1 = static_cast<int>(((cy - h * 0.5f) - padH_) / scale_);
+                int origW  = static_cast<int>(w / scale_);
+                int origH  = static_cast<int>(h / scale_);
+
+                boxes.emplace_back(origX1, origY1, origW, origH);
+                scores.push_back(maxScore);
+                classIds.push_back(bestClass);
+            }
+        }
+
+        // OpenCV NMS 수행
+        std::vector<int> indices;
+        cv::dnn::NMSBoxes(boxes, scores, confThresh, nmsThresh, indices);
+
+        // 살아남은 최종 박스만 원본 프레임에 그리기
+        for (int idx : indices) {
+            cv::rectangle(slot->frames[b], boxes[idx], cv::Scalar(0, 255, 0), 2);
+        }
+    }
+}
+```
+
+---
+
+이렇게 수정한 뒤에 다시 샘플을 추출해 보니, CAM0~3 모두 네모박스가 그려진 것을 확인할 수 있었습니다!
+
+그리고 결과는 아래와 같습니다.
+
+```text
+# === 최종 아키텍처 4채널 동적 배칭 결과 ===
+# 총 처리 프레임: 12509 (평균 배치: 3.94979)
+# 전체 합산 FPS: 86.0692 FPS (채널당: 21.5173 FPS)
+# 순수 GPU 파이프라인 FPS: 134.772 FPS
+# === 최종 아키텍처 4채널 동적 배칭 결과 ===
+# 총 처리 프레임: 12512 (평균 배치: 3.93831)
+# 전체 합산 FPS: 88.1227 FPS (채널당: 22.0307 FPS)
+# 순수 GPU 파이프라인 FPS: 138.238 FPS
+# === 최종 아키텍처 4채널 동적 배칭 결과 ===
+# 총 처리 프레임: 12510 (평균 배치: 3.92902)
+# 전체 합산 FPS: 88.5617 FPS (채널당: 22.1404 FPS)
+# 순수 GPU 파이프라인 FPS: 139.465 FPS
+```
+
+순수 GPU 처리속도는 예전([13. 4채널 CCTV 실시간 객체 탐지를 위한 동적 배칭.md
+](https://github.com/wjdwogns2873-web/deep-learning-study/blob/main/09_%EB%B2%A4%EC%B9%98%EB%A7%88%ED%81%AC_%EB%B3%B4%EA%B3%A0%EC%84%9C/13.%204%EC%B1%84%EB%84%90%20CCTV%20%EC%8B%A4%EC%8B%9C%EA%B0%84%20%EA%B0%9D%EC%B2%B4%20%ED%83%90%EC%A7%80%EB%A5%BC%20%EC%9C%84%ED%95%9C%20%EB%8F%99%EC%A0%81%20%EB%B0%B0%EC%B9%AD.md))에 180FPS를 찍던 것에 비해 130 후반대로 마무리 했고, 
+
+전체 합산 FPS는 80 후반대로, 전에 비해 약 10FPS 상승했습니다. 
+
+일단.. 전에는 nms=True가 가진 문제를 인지하지 못하고 사용했는데, 이 nms=True 작업이 빠지면서, 
+
+(1, 1000, 6) 이 (batch, 84, 8400)로 바뀌면서 연산량이 늘어난 것으로 보입니다.
+
+예전엔 사실상 1장의 분량만 처리했지만, 지금은 batch 사이즈만큼의 분량을 정직하게 처리하다 보니, 순수 GPU 처리속도는 조금 느려진 것입니다.
+
+그리고 오히려 전체 합산 FPS가 빨라졌다는건 좋은 징조인데, cv::VideoCapture로 디코딩하는 것보다 GStreamer 디코딩 속도가 훨씬 빠르다는 것을 보여줍니다.
+
+---
